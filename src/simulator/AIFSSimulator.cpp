@@ -265,11 +265,20 @@ Value eval(const XmlNode &node, const State &state)
     }
     if (node.name == "intConst") {
         const std::string v = attribute(node, "val");
+
         try {
+            if (v.empty())
+                throw std::runtime_error("empty integer constant");
+
+            // Averest represents integer constants as binary bit strings.
+            const bool isBinary = v.find_first_not_of("01") == std::string::npos;
+
             std::size_t used = 0;
-            long long parsed = std::stoll(v, &used, 10);
+            long long parsed = std::stoll(v, &used, isBinary ? 2 : 10);
+
             if (used != v.size())
                 throw std::runtime_error("trailing characters");
+
             return static_cast<std::int64_t>(parsed);
         } catch (...) {
             throw std::runtime_error("Invalid intConst value '" + v + "'");
@@ -314,15 +323,15 @@ Value eval(const XmlNode &node, const State &state)
             return node.name == "div" ? lhs / rhs : lhs % rhs;
         }
     }
-    if (node.name == "and" || node.name == "or") {
+    if (node.name == "and" || node.name == "conj" || node.name == "or") {
         if (node.children.size() != 2)
             throw std::runtime_error("<" + node.name + "> expects two operands");
         bool a = asBool(eval(node.children[0], state), node.name);
         bool b = asBool(eval(node.children[1], state), node.name);
-        return node.name == "and" ? (a && b) : (a || b);
+        return (node.name == "and" || node.name == "conj") ? (a && b) : (a || b);
     }
-    if (node.name == "eq" || node.name == "neq" || node.name == "lt" || node.name == "le"
-        || node.name == "gt" || node.name == "ge") {
+    if (node.name == "eq" || node.name == "neq" || node.name == "lt" || node.name == "intLes"
+        || node.name == "le" || node.name == "gt" || node.name == "ge") {
         if (node.children.size() != 2)
             throw std::runtime_error("<" + node.name + "> expects two operands");
         Value a = eval(node.children[0], state);
@@ -344,7 +353,7 @@ Value eval(const XmlNode &node, const State &state)
                 result = x == y;
             else if (node.name == "neq")
                 result = x != y;
-            else if (node.name == "lt")
+            else if (node.name == "lt" || node.name == "intLes")
                 result = x < y;
             else if (node.name == "le")
                 result = x <= y;
@@ -403,6 +412,8 @@ void collectDeclarations(const XmlNode &root, Result &result, State &initial)
         for (const auto &declaration : localsNode->children) {
             if (declaration.name == "locvar" || declaration.name == "label")
                 add(declaration, "local");
+            else if (declaration.name == "abbrev")
+                add(declaration, "abbreviation");
             else
                 throw std::runtime_error("Unsupported local declaration <" + declaration.name + ">");
         }
@@ -466,6 +477,81 @@ std::vector<Assignment> evaluateSection(const XmlNode *section,
     return assignments;
 }
 
+void evaluateAbbreviations(const XmlNode *section,
+                           State &state,
+                           const std::map<std::string, Variable> &declarations)
+{
+    if (!section)
+        return;
+
+    std::size_t i = 0;
+
+    while (i < section->children.size()) {
+        const XmlNode &guardNode = section->children[i++];
+
+        if (guardNode.name != "if" || guardNode.children.size() != 1)
+            throw std::runtime_error("abbreviations expects alternating <if>/<assign> elements");
+
+        if (i >= section->children.size())
+            throw std::runtime_error("Abbreviation guard has no assignment");
+
+        const XmlNode &assignNode = section->children[i++];
+
+        if (assignNode.name != "assign")
+            throw std::runtime_error("Expected <assign> in abbreviations");
+
+        // Abbreviation guards are evaluated against the current
+        // working state.
+        const bool enabled = asBool(eval(guardNode.children.front(), state), "Abbreviation guard");
+
+        if (!enabled)
+            continue;
+
+        const std::string kind = attribute(assignNode, "type", "nxt");
+
+        if (kind != "now")
+            throw std::runtime_error("Abbreviation assignment must use type='now'");
+
+        const XmlNode *targetNode = child(assignNode, "var");
+
+        if (!targetNode)
+            throw std::runtime_error("Abbreviation assignment has no target");
+
+        const std::string target = basicName(*targetNode);
+
+        if (target.empty())
+            throw std::runtime_error("Abbreviation target has no variable name");
+
+        auto declaration = declarations.find(target);
+
+        if (declaration == declarations.end())
+            throw std::runtime_error("Abbreviation targets undeclared variable '" + target + "'");
+
+        const XmlNode *expression = nullptr;
+
+        for (const auto &c : assignNode.children) {
+            if (c.name == "var" || c.name == "qBool" || c.name == "qInt")
+                continue;
+
+            expression = &c;
+            break;
+        }
+
+        if (!expression || expression->children.size() != 1)
+            throw std::runtime_error("Invalid abbreviation expression for '" + target + "'");
+
+        // Evaluate immediately. This is intentional: later
+        // abbreviations may depend on earlier abbreviations.
+        Value value = eval(expression->children.front(), state);
+
+        if ((declaration->second.type == "bool") != std::holds_alternative<bool>(value)) {
+            throw std::runtime_error("Type mismatch in abbreviation '" + target + "'");
+        }
+
+        state.values[target] = value;
+    }
+}
+
 void applyAssignments(State &state,
                       const std::vector<Assignment> &assignments,
                       const std::string &phase)
@@ -513,17 +599,24 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
         for (const auto &variable : result.variables)
             declarations.emplace(variable.name, variable);
 
+        const XmlNode *abbreviations = child(root, "abbreviations");
         const XmlNode *ctrlFlow = child(root, "ctrlFlow");
         const XmlNode *dataFlow = child(root, "dataFlow");
 
-        result.trace.push_back({0, current});
+        // Calculate initial combinational abbreviations.
+        evaluateAbbreviations(abbreviations, current, declarations);
+
+        result.trace.push_back({0, current, {}});
 
         for (std::size_t step = 1; step <= maxSteps; ++step) {
             // All guards and RHS expressions are evaluated against the same
             // pre-transition state. Writes become visible only at commit.
-            auto controlWrites = evaluateSection(ctrlFlow, current, declarations, "ctrlFlow");
-            auto dataWrites = evaluateSection(dataFlow, current, declarations, "dataFlow");
+            // Recalculate combinational abbreviations before each transition.
+            evaluateAbbreviations(abbreviations, current, declarations);
 
+            auto controlWrites = evaluateSection(ctrlFlow, current, declarations, "ctrlFlow");
+
+            auto dataWrites = evaluateSection(dataFlow, current, declarations, "dataFlow");
             std::vector<Assignment> nextWrites;
             for (const auto &a : controlWrites) {
                 if (a.kind == "nxt")
@@ -546,8 +639,27 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
 
             State next = current;
             applyAssignments(next, nextWrites, "next-state transition");
+
+            // Identify variables that changed during this transition.
+            std::vector<std::string> changed;
+
+            for (const auto &entry : next.values) {
+                auto previous = current.values.find(entry.first);
+
+                if (previous == current.values.end() || previous->second != entry.second) {
+                    changed.push_back(entry.first);
+                }
+            }
+
             current = std::move(next);
-            result.trace.push_back({step, current});
+
+            // Refresh abbreviations so the recorded frame represents
+            // the newly committed state.
+            evaluateAbbreviations(abbreviations, current, declarations);
+
+            // Identify variables that changed during this transition.
+
+            result.trace.push_back({step, current, std::move(changed)});
         }
 
         result.success = true;

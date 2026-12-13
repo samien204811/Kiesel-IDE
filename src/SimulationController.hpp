@@ -16,6 +16,7 @@ namespace fs = std::filesystem;
 
 inline void simulate(AppState &state, TextEditor &editor)
 {
+    state.resetSimulation();
     if (state.currentFile.empty()) {
         state.appendLog("[Kiesel] No active file.\n");
         return;
@@ -58,6 +59,8 @@ inline void simulate(AppState &state, TextEditor &editor)
         auto result = kiesel::sim::AIFSSimulator::run(aifs,
                                                       static_cast<size_t>(
                                                           std::max(1, state.simSteps)));
+        state.simulation = result;
+        state.currentFrame = 0;
 
         std::string trace = formatTrace(result);
 

@@ -28,6 +28,9 @@ struct Frame
 {
     std::size_t step = 0;
     State state;
+
+    // Variables whose values changed during this transition.
+    std::vector<std::string> changedVariables;
 };
 
 struct Result
