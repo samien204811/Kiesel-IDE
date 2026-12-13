@@ -21,17 +21,25 @@ set(IMGUI_SOURCES
 
 add_executable(KieselIDE
     src/main.cpp
+    src/AppState.hpp
+    src/FileManager.hpp
     src/KieselLang.hpp
     src/Toolchain.hpp
+    src/ui/ToolbarPanel.hpp
+    src/ui/WorkspacePanel.hpp
+    src/ui/EditorPanel.hpp
+    src/ui/ConsolePanel.hpp
     ${IMGUI_SOURCES}
     ${TEXTEDIT_DIR}/TextEditor.cpp
 )
 
 target_include_directories(KieselIDE PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
     ${IMGUI_DIR}
     ${IMGUI_DIR}/backends
     ${TEXTEDIT_DIR}
 )
 
 target_link_libraries(KieselIDE PRIVATE glfw OpenGL::GL)
+
