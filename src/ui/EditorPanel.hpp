@@ -15,31 +15,35 @@ public:
     {
         ImGui::BeginChild("EditorPane", ImVec2(0, height), true);
 
+        const bool hasFile = !state.currentFile.empty();
+
+        const std::string filename = hasFile ? state.currentFile.filename().string()
+                                             : "No file open";
+
         // ------------------------------------------------
         // EDITOR HEADER
         // ------------------------------------------------
 
-        ImGui::BeginChild("EditorHeader", ImVec2(0, 66), false);
+        ImGui::BeginChild("EditorHeader", ImVec2(0, 68), false);
 
-        const bool hasFile = !state.currentFile.empty();
-        const std::string filename = hasFile ? state.currentFile.filename().string()
-                                             : "No file open";
+        // First row: active file and actions
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 7));
 
-        // Active file tab
-        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.16f, 0.18f, 0.23f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.18f, 0.23f, 1.0f));
 
-        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.20f, 0.23f, 0.29f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.25f, 0.31f, 1.0f));
 
-        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.20f, 0.23f, 0.29f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.25f, 0.28f, 0.34f, 1.0f));
 
-        ImGui::Selectable(hasFile ? ("  " + filename + "  ").c_str() : "  No file open  ",
-                          true,
-                          0,
-                          ImVec2(220.0f, 30.0f));
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("%s", filename.c_str());
 
-        ImGui::PopStyleColor(3);
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 230.0f);
 
-        // Clipboard actions
+        if (ImGui::SmallButton("Copy"))
+            editor.Copy();
+
         ImGui::SameLine();
 
         if (ImGui::SmallButton("Paste"))
@@ -47,23 +51,24 @@ public:
 
         ImGui::SameLine();
 
-        if (ImGui::SmallButton("Copy"))
-            editor.Copy();
+        if (ImGui::SmallButton("Select All"))
+            editor.SelectAll();
 
-        // Breadcrumb navigation
-        ImGui::SetCursorPosY(39.0f);
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar();
 
+        // Second row: breadcrumbs
         if (hasFile) {
             const std::string rootName = state.workDir.filename().empty()
                                              ? state.workDir.string()
                                              : state.workDir.filename().string();
 
             ImGui::TextDisabled("%s", rootName.c_str());
-            ImGui::SameLine();
 
-            std::filesystem::path relativePath = state.currentFile.lexically_relative(state.workDir);
+            const auto relativePath = state.currentFile.lexically_relative(state.workDir);
 
             for (const auto &part : relativePath) {
+                ImGui::SameLine();
                 ImGui::TextDisabled(">");
                 ImGui::SameLine();
 
@@ -73,8 +78,6 @@ public:
                     ImGui::Text("%s", component.c_str());
                 else
                     ImGui::TextDisabled("%s", component.c_str());
-
-                ImGui::SameLine();
             }
         } else {
             ImGui::TextDisabled("Kiesel Workspace");
@@ -91,7 +94,7 @@ public:
         editor.Render("KieselEditor");
 
         // ------------------------------------------------
-        // EDITOR CONTEXT MENU
+        // CONTEXT MENU
         // ------------------------------------------------
 
         if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {

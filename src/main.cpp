@@ -590,7 +590,43 @@ int main()
 
     editor.SetLanguageDefinition(GetQuartzLanguageDefinition());
 
-    editor.SetPalette(TextEditor::GetDarkPalette());
+    TextEditor::Palette github = TextEditor::GetDarkPalette();
+
+    github[(int) TextEditor::PaletteIndex::Default] = IM_COL32(230, 237, 243, 255);
+
+    github[(int) TextEditor::PaletteIndex::Keyword] = IM_COL32(255, 123, 114, 255);
+
+    github[(int) TextEditor::PaletteIndex::Number] = IM_COL32(121, 192, 255, 255);
+
+    github[(int) TextEditor::PaletteIndex::String] = IM_COL32(165, 214, 255, 255);
+
+    github[(int) TextEditor::PaletteIndex::CharLiteral] = IM_COL32(165, 214, 255, 255);
+
+    github[(int) TextEditor::PaletteIndex::Comment] = IM_COL32(139, 148, 158, 255);
+
+    github[(int) TextEditor::PaletteIndex::MultiLineComment] = IM_COL32(139, 148, 158, 255);
+
+    github[(int) TextEditor::PaletteIndex::Identifier] = IM_COL32(230, 237, 243, 255);
+
+    github[(int) TextEditor::PaletteIndex::KnownIdentifier] = IM_COL32(210, 168, 255, 255);
+
+    github[(int) TextEditor::PaletteIndex::Preprocessor] = IM_COL32(255, 166, 87, 255);
+
+    github[(int) TextEditor::PaletteIndex::Punctuation] = IM_COL32(230, 237, 243, 255);
+
+    github[(int) TextEditor::PaletteIndex::Background] = IM_COL32(13, 17, 23, 255);
+
+    github[(int) TextEditor::PaletteIndex::Cursor] = IM_COL32(230, 237, 243, 255);
+
+    github[(int) TextEditor::PaletteIndex::Selection] = IM_COL32(56, 95, 140, 128);
+
+    github[(int) TextEditor::PaletteIndex::LineNumber] = IM_COL32(110, 118, 129, 255);
+
+    github[(int) TextEditor::PaletteIndex::CurrentLineFill] = IM_COL32(22, 27, 34, 255);
+
+    github[(int) TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(22, 27, 34, 255);
+
+    editor.SetPalette(github);
 
     if (!state.currentFile.empty()) {
         editor.SetText(FileManager::readFile(state.currentFile));
@@ -771,27 +807,74 @@ int main()
         ImGui::BeginChild("MainWorkspace", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_NoScrollbar);
 
         const float workspaceHeight = ImGui::GetContentRegionAvail().y;
+        const float splitterHeight = 6.0f;
+        const float minimumEditorHeight = 180.0f;
+        const float minimumConsoleHeight = 100.0f;
 
-        float editorHeight = workspaceHeight * 0.68f;
+        float editorHeight = workspaceHeight;
 
         if (state.showBottomPanel) {
-            editorHeight = std::clamp(workspaceHeight - state.bottomPanelHeight,
-                                      180.0f,
-                                      workspaceHeight - 100.0f);
-        } else {
-            editorHeight = workspaceHeight;
+            // Keep the console height within sensible limits.
+            state.bottomPanelHeight = std::clamp(state.bottomPanelHeight,
+                                                 minimumConsoleHeight,
+                                                 std::max(minimumConsoleHeight,
+                                                          workspaceHeight - minimumEditorHeight
+                                                              - splitterHeight));
+
+            editorHeight = workspaceHeight - state.bottomPanelHeight - splitterHeight;
         }
 
-        // Editor
+        // ----------------------------------------------------
+        // EDITOR
+        // ----------------------------------------------------
+
         EditorPanel::render(state, editor, window, editorHeight);
 
-        // Bottom panel
+        // ----------------------------------------------------
+        // RESIZABLE CONSOLE SPLITTER
+        // ----------------------------------------------------
+
         if (state.showBottomPanel) {
+            ImGui::InvisibleButton("ConsoleResizeSplitter", ImVec2(-1.0f, splitterHeight));
+
+            const bool hovered = ImGui::IsItemHovered();
+            const bool active = ImGui::IsItemActive();
+
+            if (active) {
+                // Dragging down reduces console height.
+                state.bottomPanelHeight -= ImGui::GetIO().MouseDelta.y;
+
+                state.bottomPanelHeight = std::clamp(state.bottomPanelHeight,
+                                                     minimumConsoleHeight,
+                                                     std::max(minimumConsoleHeight,
+                                                              workspaceHeight - minimumEditorHeight
+                                                                  - splitterHeight));
+            }
+
+            ImDrawList *draw = ImGui::GetWindowDrawList();
+
+            const ImVec2 min = ImGui::GetItemRectMin();
+            const ImVec2 max = ImGui::GetItemRectMax();
+
+            const ImU32 splitterColor = active    ? IM_COL32(80, 165, 245, 255)
+                                        : hovered ? IM_COL32(100, 145, 190, 220)
+                                                  : IM_COL32(55, 65, 80, 180);
+
+            // Horizontal divider.
+            draw->AddRectFilled(ImVec2(min.x, min.y + 2.0f),
+                                ImVec2(max.x, max.y - 2.0f),
+                                splitterColor,
+                                2.0f);
+
+            if (hovered || active) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
+            }
+
+            // Console
             ConsolePanel::render(state, window);
         }
 
         ImGui::EndChild();
-
         ImGui::End();
 
         // ----------------------------------------------------
