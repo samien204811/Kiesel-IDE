@@ -411,6 +411,7 @@ static void simulateCurrentFile(AppState &state,
 // ============================================================
 // MAIN APPLICATION
 // ============================================================
+static ImFont *gEditorFont = nullptr;
 
 int main()
 {
@@ -462,7 +463,7 @@ int main()
     ImGui::StyleColorsDark();
 
     // ----------------------------------------------------
-    // KIESEL UI FONT
+    // KIESEL UI FONT (INTER)
     // ----------------------------------------------------
 
     ImFont *uiFont = io.Fonts->AddFontFromFileTTF("assets/fonts/Inter-Regular.ttf", 16.0f);
@@ -471,7 +472,7 @@ int main()
         io.FontDefault = uiFont;
 
     // ----------------------------------------------------
-    // FONT AWESOME ICON FONT
+    // FONT AWESOME ICON FONT (MERGED INTO INTER)
     // ----------------------------------------------------
 
     static const ImWchar iconRanges[] = {0xf000, 0xf8ff, 0};
@@ -482,6 +483,12 @@ int main()
     iconConfig.GlyphMinAdvanceX = 16.0f;
 
     io.Fonts->AddFontFromFileTTF("assets/fonts/fa-solid-900.ttf", 15.0f, &iconConfig, iconRanges);
+
+    // ----------------------------------------------------
+    // CODE EDITOR FONT (JETBRAINS MONO)
+    // ----------------------------------------------------
+
+    gEditorFont = io.Fonts->AddFontFromFileTTF("assets/fonts/JetBrainsMono-Regular.ttf", 17.0f);
 
     // ----------------------------------------------------
     // KIESEL DARK THEME
@@ -828,7 +835,7 @@ int main()
         // EDITOR
         // ----------------------------------------------------
 
-        EditorPanel::render(state, editor, window, editorHeight);
+        EditorPanel::render(state, editor, window, editorHeight, gEditorFont);
 
         // ----------------------------------------------------
         // RESIZABLE CONSOLE SPLITTER

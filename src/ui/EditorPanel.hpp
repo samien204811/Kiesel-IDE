@@ -11,7 +11,11 @@
 class EditorPanel
 {
 public:
-    static void render(const AppState &state, TextEditor &editor, GLFWwindow *window, float height)
+    static void render(const AppState &state,
+                       TextEditor &editor,
+                       GLFWwindow *window,
+                       float height,
+                       ImFont *editorFont)
     {
         ImGui::BeginChild("EditorPane", ImVec2(0, height), true);
 
@@ -91,7 +95,13 @@ public:
         // CODE EDITOR
         // ------------------------------------------------
 
+        if (editorFont)
+            ImGui::PushFont(editorFont);
+
         editor.Render("KieselEditor");
+
+        if (editorFont)
+            ImGui::PopFont();
 
         // ------------------------------------------------
         // CONTEXT MENU

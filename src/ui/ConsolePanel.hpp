@@ -12,31 +12,16 @@ class ConsolePanel
 public:
     static void render(AppState &state, GLFWwindow *window)
     {
-        // Outer panel: fixed tab bar, no independent scrolling.
         ImGui::BeginChild("ConsolePane",
                           ImVec2(0, 0),
                           true,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-        // Bottom panel tabs
-        renderTab(state, "Problems", AppState::BottomPanelTab::Problems);
-        ImGui::SameLine(0.0f, 4.0f);
-
-        renderTab(state, "Output", AppState::BottomPanelTab::Output);
-        ImGui::SameLine(0.0f, 4.0f);
-
-        renderTab(state, "Debug Console", AppState::BottomPanelTab::DebugConsole);
-        ImGui::SameLine(0.0f, 4.0f);
-
-        renderTab(state, "Terminal", AppState::BottomPanelTab::Terminal);
-        ImGui::SameLine(0.0f, 4.0f);
-
-        renderTab(state, "Simulation", AppState::BottomPanelTab::Simulation);
+        renderTabBar(state);
 
         ImGui::Separator();
 
-        // Independent scrollable content area.
-        ImGui::BeginChild("ConsoleContent", ImVec2(0.0f, 0.0f), false);
+        ImGui::BeginChild("ConsoleContent", ImVec2(0, 0), false);
 
         switch (state.activeBottomTab) {
         case AppState::BottomPanelTab::Simulation:
@@ -66,24 +51,91 @@ public:
 
 private:
     // ----------------------------------------------------
-    // TAB BUTTON
+    // TAB BAR
     // ----------------------------------------------------
 
-    static void renderTab(AppState &state, const char *label, AppState::BottomPanelTab tab)
+    static void renderTabBar(AppState &state)
+    {
+        const float tabHeight = 34.0f;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 0.0f));
+
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
+
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.18f, 0.21f, 0.26f, 1.0f));
+
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.20f, 0.24f, 0.30f, 1.0f));
+
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
+
+        renderTab(state, "Problems", AppState::BottomPanelTab::Problems, 88.0f, tabHeight);
+        ImGui::SameLine(0, 3);
+
+        renderTab(state, "Output", AppState::BottomPanelTab::Output, 75.0f, tabHeight);
+        ImGui::SameLine(0, 3);
+
+        renderTab(state, "Debug Console", AppState::BottomPanelTab::DebugConsole, 125.0f, tabHeight);
+        ImGui::SameLine(0, 3);
+
+        renderTab(state, "Terminal", AppState::BottomPanelTab::Terminal, 82.0f, tabHeight);
+        ImGui::SameLine(0, 3);
+
+        renderTab(state, "Simulation", AppState::BottomPanelTab::Simulation, 100.0f, tabHeight);
+
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar(3);
+    }
+
+    // ----------------------------------------------------
+    // INDIVIDUAL TAB
+    // ----------------------------------------------------
+
+    static void renderTab(
+        AppState &state, const char *label, AppState::BottomPanelTab tab, float width, float height)
     {
         const bool active = state.activeBottomTab == tab;
 
-        if (active) {
-            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.20f, 0.23f, 0.29f, 1.0f));
-        }
+        const ImVec2 position = ImGui::GetCursorScreenPos();
 
-        ImGui::Selectable(label, active, 0, ImVec2(105.0f, 27.0f));
+        ImGui::PushID(static_cast<int>(tab));
 
-        if (active)
-            ImGui::PopStyleColor();
+        // Keep the text vertically centred.
+        const ImVec2 textSize = ImGui::CalcTextSize(label);
+
+        const float verticalPadding = (height - textSize.y) * 0.5f;
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, verticalPadding));
+
+        ImGui::PushStyleColor(ImGuiCol_Text,
+                              active ? ImVec4(0.92f, 0.95f, 1.0f, 1.0f)
+                                     : ImVec4(0.60f, 0.65f, 0.73f, 1.0f));
+
+        ImGui::Button(label, ImVec2(width, height));
 
         if (ImGui::IsItemClicked())
             state.activeBottomTab = tab;
+
+        // Active tab underline.
+        if (active) {
+            ImDrawList *draw = ImGui::GetWindowDrawList();
+
+            const ImVec2 min = ImGui::GetItemRectMin();
+            const ImVec2 max = ImGui::GetItemRectMax();
+
+            draw->AddRectFilled(ImVec2(min.x + 9.0f, max.y - 2.0f),
+                                ImVec2(max.x - 9.0f, max.y),
+                                IM_COL32(80, 165, 245, 255),
+                                2.0f);
+        }
+
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
+
+        ImGui::PopID();
     }
 
     // ----------------------------------------------------
@@ -97,7 +149,6 @@ private:
 
         if (!state.hasSimulation()) {
             ImGui::TextDisabled("No successful simulation available. Press Simulate or F5.");
-
             return;
         }
 
@@ -111,10 +162,6 @@ private:
         const int lastFrame = static_cast<int>(result.trace.size() - 1);
 
         state.currentFrame = std::min(state.currentFrame, static_cast<std::size_t>(lastFrame));
-
-        // ------------------------------------------------
-        // FRAME NAVIGATION
-        // ------------------------------------------------
 
         if (ImGui::Button("|<"))
             state.firstFrame();
@@ -138,10 +185,6 @@ private:
 
         ImGui::Text("Frame %zu / %d", state.currentFrame, lastFrame);
 
-        // ------------------------------------------------
-        // TIMELINE
-        // ------------------------------------------------
-
         int selectedFrame = static_cast<int>(state.currentFrame);
 
         if (ImGui::SliderInt("##SimulationTimeline", &selectedFrame, 0, lastFrame, "Frame %d")) {
@@ -152,10 +195,6 @@ private:
 
         ImGui::Spacing();
         ImGui::Separator();
-
-        // ------------------------------------------------
-        // VARIABLE INSPECTOR
-        // ------------------------------------------------
 
         ImGui::TextUnformatted("VARIABLE INSPECTOR");
 
@@ -225,10 +264,6 @@ private:
             ImGui::EndTable();
         }
 
-        // ------------------------------------------------
-        // CHANGE SUMMARY
-        // ------------------------------------------------
-
         ImGui::Spacing();
 
         ImGui::Text("Changed variables: %zu", selected.changedVariables.size());
@@ -251,9 +286,8 @@ private:
 
         ImGui::SameLine();
 
-        if (ImGui::SmallButton("Copy All") && window) {
+        if (ImGui::SmallButton("Copy All") && window)
             glfwSetClipboardString(window, state.consoleLog.c_str());
-        }
 
         ImGui::SameLine();
 
@@ -274,7 +308,7 @@ private:
     }
 
     // ----------------------------------------------------
-    // PROBLEMS PLACEHOLDER
+    // PROBLEMS
     // ----------------------------------------------------
 
     static void renderProblems()
@@ -287,14 +321,12 @@ private:
         ImGui::Spacing();
 
         ImGui::BulletText("Compiler diagnostics will appear here.");
-
         ImGui::BulletText("Quartz parsing errors will appear here.");
-
         ImGui::BulletText("Simulation errors will appear here.");
     }
 
     // ----------------------------------------------------
-    // TERMINAL PLACEHOLDER
+    // TERMINAL
     // ----------------------------------------------------
 
     static void renderTerminal()
