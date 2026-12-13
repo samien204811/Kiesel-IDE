@@ -37,6 +37,13 @@ add_executable(KieselIDE
     src/SimulationController.hpp
 )
 
+# Copy application assets beside the executable
+add_custom_command(TARGET KieselIDE POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_SOURCE_DIR}/assets"
+    "$<TARGET_FILE_DIR:KieselIDE>/assets"
+)
+
 target_include_directories(KieselIDE PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/ui

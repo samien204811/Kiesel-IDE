@@ -14,19 +14,67 @@ struct AppState
 {
     using Path = std::filesystem::path;
 
+    // ========================================================
+    // WORKSPACE
+    // ========================================================
+
     Path workDir;
     Path currentFile;
     std::vector<Path> workspaceFiles;
+
+    // ========================================================
+    // CONSOLE AND TOOLCHAIN
+    // ========================================================
+
     std::string consoleLog;
     int simSteps = 10;
 
     kiesel::AverestToolchain toolchain;
 
-    // Persistent native simulation debugger state.
+    // ========================================================
+    // SIMULATION DEBUGGER
+    // ========================================================
+
     std::optional<kiesel::sim::Result> simulation;
     std::size_t currentFrame = 0;
 
     bool loggedNoActiveQrz = false;
+
+    // ========================================================
+    // IDE SIDEBAR
+    // ========================================================
+
+    enum class SidebarView { Explorer, Search, SourceControl, Debug };
+
+    bool showSidebar = true;
+    SidebarView activeSidebar = SidebarView::Explorer;
+
+    float sidebarWidth = 240.0f;
+
+    // ========================================================
+    // BOTTOM PANEL
+    // ========================================================
+
+    enum class BottomPanelTab { Problems, Output, DebugConsole, Terminal, Simulation };
+
+    bool showBottomPanel = true;
+    BottomPanelTab activeBottomTab = BottomPanelTab::Simulation;
+
+    float bottomPanelHeight = 220.0f;
+
+    // ========================================================
+    // IDE LAYOUT
+    // ========================================================
+
+    bool showStatusBar = true;
+    bool showActivityBar = true;
+
+    bool showInspector = false;
+    float inspectorWidth = 260.0f;
+
+    // ========================================================
+    // LOGGING
+    // ========================================================
 
     void appendLog(const std::string &msg) { consoleLog += msg; }
 
@@ -42,6 +90,10 @@ struct AppState
 
     void resetNoActiveQrzLog() { loggedNoActiveQrz = false; }
 
+    // ========================================================
+    // FILE STATE
+    // ========================================================
+
     bool hasActiveFile() const
     {
         return !currentFile.empty() && std::filesystem::exists(currentFile);
@@ -54,6 +106,10 @@ struct AppState
         return !workDir.empty() && std::filesystem::exists(workDir)
                && std::filesystem::is_directory(workDir);
     }
+
+    // ========================================================
+    // SIMULATION STATE
+    // ========================================================
 
     bool hasSimulation() const
     {

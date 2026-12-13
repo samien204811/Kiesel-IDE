@@ -461,6 +461,94 @@ int main()
 
     ImGui::StyleColorsDark();
 
+    // ----------------------------------------------------
+    // KIESEL UI FONT
+    // ----------------------------------------------------
+
+    ImFont *uiFont = io.Fonts->AddFontFromFileTTF("assets/fonts/Inter-Regular.ttf", 16.0f);
+
+    if (uiFont)
+        io.FontDefault = uiFont;
+
+    // ----------------------------------------------------
+    // FONT AWESOME ICON FONT
+    // ----------------------------------------------------
+
+    static const ImWchar iconRanges[] = {0xf000, 0xf8ff, 0};
+
+    ImFontConfig iconConfig;
+    iconConfig.MergeMode = true;
+    iconConfig.PixelSnapH = true;
+    iconConfig.GlyphMinAdvanceX = 16.0f;
+
+    io.Fonts->AddFontFromFileTTF("assets/fonts/fa-solid-900.ttf", 15.0f, &iconConfig, iconRanges);
+
+    // ----------------------------------------------------
+    // KIESEL DARK THEME
+    // ----------------------------------------------------
+
+    ImGuiStyle &style = ImGui::GetStyle();
+
+    // Rounded geometry
+    style.WindowRounding = 10.0f;
+    style.ChildRounding = 9.0f;
+    style.FrameRounding = 7.0f;
+    style.PopupRounding = 9.0f;
+    style.ScrollbarRounding = 9.0f;
+    style.GrabRounding = 7.0f;
+    style.TabRounding = 7.0f;
+
+    // Spacing
+    style.WindowPadding = ImVec2(12.0f, 10.0f);
+    style.FramePadding = ImVec2(10.0f, 7.0f);
+    style.ItemSpacing = ImVec2(9.0f, 7.0f);
+    style.ItemInnerSpacing = ImVec2(7.0f, 5.0f);
+    style.IndentSpacing = 20.0f;
+
+    // Softer borders
+    style.WindowBorderSize = 0.0f;
+    style.ChildBorderSize = 1.0f;
+    style.FrameBorderSize = 0.0f;
+    style.PopupBorderSize = 1.0f;
+    style.TabBorderSize = 0.0f;
+
+    // Softer dark palette
+    style.Colors[ImGuiCol_WindowBg] = ImVec4(0.075f, 0.085f, 0.105f, 1.0f);
+
+    style.Colors[ImGuiCol_ChildBg] = ImVec4(0.085f, 0.095f, 0.115f, 1.0f);
+
+    style.Colors[ImGuiCol_PopupBg] = ImVec4(0.105f, 0.115f, 0.140f, 0.98f);
+
+    style.Colors[ImGuiCol_Border] = ImVec4(0.19f, 0.21f, 0.25f, 0.65f);
+
+    style.Colors[ImGuiCol_FrameBg] = ImVec4(0.13f, 0.15f, 0.18f, 1.0f);
+
+    style.Colors[ImGuiCol_FrameBgHovered] = ImVec4(0.19f, 0.22f, 0.27f, 1.0f);
+
+    style.Colors[ImGuiCol_FrameBgActive] = ImVec4(0.22f, 0.26f, 0.32f, 1.0f);
+
+    style.Colors[ImGuiCol_Button] = ImVec4(0.15f, 0.18f, 0.23f, 1.0f);
+
+    style.Colors[ImGuiCol_ButtonHovered] = ImVec4(0.23f, 0.29f, 0.37f, 1.0f);
+
+    style.Colors[ImGuiCol_ButtonActive] = ImVec4(0.19f, 0.35f, 0.48f, 1.0f);
+
+    style.Colors[ImGuiCol_Header] = ImVec4(0.15f, 0.20f, 0.27f, 1.0f);
+
+    style.Colors[ImGuiCol_HeaderHovered] = ImVec4(0.20f, 0.27f, 0.36f, 1.0f);
+
+    style.Colors[ImGuiCol_HeaderActive] = ImVec4(0.19f, 0.32f, 0.43f, 1.0f);
+
+    style.Colors[ImGuiCol_Separator] = ImVec4(0.19f, 0.22f, 0.27f, 1.0f);
+
+    style.Colors[ImGuiCol_ScrollbarBg] = ImVec4(0.07f, 0.08f, 0.10f, 1.0f);
+
+    style.Colors[ImGuiCol_ScrollbarGrab] = ImVec4(0.25f, 0.29f, 0.35f, 1.0f);
+
+    style.Colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.33f, 0.39f, 0.47f, 1.0f);
+
+    style.Colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(0.38f, 0.46f, 0.56f, 1.0f);
+
     ImGui_ImplGlfw_InitForOpenGL(window, true);
     ImGui_ImplOpenGL3_Init(glslVersion);
 
@@ -563,33 +651,144 @@ int main()
         // WORKSPACE LAYOUT
         // ----------------------------------------------------
 
-        const float totalWidth = ImGui::GetContentRegionAvail().x;
-
-        const float sidebarWidth = 240.0f;
-
-        const float rightWidth = totalWidth - sidebarWidth - ImGui::GetStyle().ItemSpacing.x;
+        // ----------------------------------------------------
+        // VSCODE-STYLE APPLICATION LAYOUT
+        // ----------------------------------------------------
 
         const float totalHeight = ImGui::GetContentRegionAvail().y;
-
-        const float editorHeight = totalHeight * 0.65f;
-
-        // ----------------------------------------------------
-        // SIDEBAR
-        // ----------------------------------------------------
-
-        WorkspacePanel::render(state, editor, sidebarWidth);
-
-        ImGui::SameLine();
+        const float spacing = ImGui::GetStyle().ItemSpacing.x;
 
         // ----------------------------------------------------
-        // EDITOR AND CONSOLE
+        // ACTIVITY BAR
         // ----------------------------------------------------
 
-        ImGui::BeginChild("RightColumn", ImVec2(rightWidth, 0), false, ImGuiWindowFlags_NoScrollbar);
+        if (state.showActivityBar) {
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 8.0f));
+            ImGui::BeginChild("ActivityBar", ImVec2(48.0f, 0.0f), false);
+            ImGui::PopStyleVar();
 
+            const char *icons[] = {
+                "\xef\x81\xbc", // Explorer
+                "\xef\x80\x82", // Search
+                "\xef\x84\xa6", // Source Control
+                "\xef\x86\x88"  // Debug
+            };
+
+            const char *tooltips[] = {"Explorer", "Search", "Source Control", "Run and Debug"};
+
+            const AppState::SidebarView views[] = {AppState::SidebarView::Explorer,
+                                                   AppState::SidebarView::Search,
+                                                   AppState::SidebarView::SourceControl,
+                                                   AppState::SidebarView::Debug};
+
+            for (int i = 0; i < 4; ++i) {
+                const bool active = state.activeSidebar == views[i];
+
+                const float buttonSize = 42.0f;
+                const float x = (ImGui::GetWindowWidth() - buttonSize) * 0.5f;
+
+                ImGui::SetCursorPosX(x);
+
+                const ImVec2 pos = ImGui::GetCursorScreenPos();
+                const float height = 42.0f;
+
+                ImGui::PushID(i);
+
+                ImGui::InvisibleButton("ActivityButton", ImVec2(buttonSize, height));
+
+                const bool hovered = ImGui::IsItemHovered();
+
+                if (ImGui::IsItemClicked()) {
+                    state.activeSidebar = views[i];
+                    state.showSidebar = true;
+                }
+
+                ImDrawList *draw = ImGui::GetWindowDrawList();
+
+                if (active || hovered) {
+                    draw->AddRectFilled(pos,
+                                        ImVec2(pos.x + buttonSize, pos.y + height),
+                                        active ? IM_COL32(35, 54, 76, 255)
+                                               : IM_COL32(40, 45, 55, 180),
+                                        7.0f);
+                }
+
+                if (active) {
+                    draw->AddRectFilled(ImVec2(pos.x, pos.y + 9.0f),
+                                        ImVec2(pos.x + 3.0f, pos.y + height - 9.0f),
+                                        IM_COL32(80, 165, 245, 255),
+                                        2.0f);
+                }
+
+                const ImVec2 textSize = ImGui::CalcTextSize(icons[i]);
+
+                const ImVec2 textPos(pos.x + (buttonSize - textSize.x) * 0.5f,
+                                     pos.y + (height - textSize.y) * 0.5f);
+
+                draw->AddText(textPos,
+                              active ? IM_COL32(235, 240, 250, 255) : IM_COL32(155, 165, 180, 255),
+                              icons[i]);
+
+                if (hovered)
+                    ImGui::SetTooltip("%s", tooltips[i]);
+
+                ImGui::PopID();
+            }
+
+            ImGui::EndChild();
+            ImGui::SameLine(0.0f, 0.0f);
+        }
+
+        // ----------------------------------------------------
+        // EXPLORER SIDEBAR
+        // ----------------------------------------------------
+
+        if (state.showSidebar) {
+            WorkspacePanel::render(state, editor, state.sidebarWidth);
+
+            ImGui::SameLine(0.0f, 0.0f);
+
+            // Resizable sidebar divider
+            ImGui::InvisibleButton("SidebarResize", ImVec2(5.0f, totalHeight));
+
+            if (ImGui::IsItemActive()) {
+                state.sidebarWidth += ImGui::GetIO().MouseDelta.x;
+
+                state.sidebarWidth = std::clamp(state.sidebarWidth, 150.0f, 450.0f);
+            }
+
+            if (ImGui::IsItemHovered() || ImGui::IsItemActive()) {
+                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            }
+
+            ImGui::SameLine(0.0f, 0.0f);
+        }
+
+        // ----------------------------------------------------
+        // MAIN EDITOR AND BOTTOM PANEL
+        // ----------------------------------------------------
+
+        ImGui::BeginChild("MainWorkspace", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_NoScrollbar);
+
+        const float workspaceHeight = ImGui::GetContentRegionAvail().y;
+
+        float editorHeight = workspaceHeight * 0.68f;
+
+        if (state.showBottomPanel) {
+            editorHeight = std::clamp(workspaceHeight - state.bottomPanelHeight,
+                                      180.0f,
+                                      workspaceHeight - 100.0f);
+        } else {
+            editorHeight = workspaceHeight;
+        }
+
+        // Editor
         EditorPanel::render(state, editor, window, editorHeight);
 
-        ConsolePanel::render(state, window);
+        // Bottom panel
+        if (state.showBottomPanel) {
+            ConsolePanel::render(state, window);
+        }
 
         ImGui::EndChild();
 
