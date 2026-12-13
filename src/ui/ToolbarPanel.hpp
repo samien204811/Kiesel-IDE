@@ -1,6 +1,7 @@
 #pragma once
 #include "AppState.hpp"
 #include "FileManager.hpp"
+#include "SimulationController.hpp"
 #include "TextEditor.h"
 #include "imgui.h"
 #include <string>
@@ -39,11 +40,7 @@ public:
         ImGui::SameLine();
 
         if (ImGui::Button("Simulate")) {
-            FileManager::writeFile(state.currentFile, editor.GetText());
-            auto res = state.toolchain.simulate(state.currentFile, state.simSteps, state.workDir);
-            state.appendLog("\n--- Simulate [exit " + std::to_string(res.exitCode) + "] ---\n"
-                            + res.output);
-            state.workspaceFiles = FileManager::listFiles(state.workDir);
+            SimulationController::simulate(state, editor);
         }
         ImGui::SameLine();
 

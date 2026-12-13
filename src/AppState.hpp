@@ -10,29 +10,19 @@ struct AppState
 {
     using Path = std::filesystem::path;
 
-    // Workspace
     Path workDir;
     Path currentFile;
     std::vector<Path> workspaceFiles;
-
-    // Console
     std::string consoleLog;
+    int simSteps = 10;
 
-    // Simulation
-    int simSteps = 5;
-
-    // Averest backend
     kiesel::AverestToolchain toolchain;
 
-    // State flags
     bool loggedNoActiveQrz = false;
 
-    // Console helpers
     void appendLog(const std::string &msg) { consoleLog += msg; }
-
     void clearLog() { consoleLog.clear(); }
 
-    // Active Quartz file notifications
     void logNoActiveQrzOnce()
     {
         if (!loggedNoActiveQrz) {
@@ -43,7 +33,6 @@ struct AppState
 
     void resetNoActiveQrzLog() { loggedNoActiveQrz = false; }
 
-    // File-state helpers
     bool hasActiveFile() const
     {
         return !currentFile.empty() && std::filesystem::exists(currentFile);

@@ -6,12 +6,14 @@
 #include "AppState.hpp"
 #include "FileManager.hpp"
 #include "KieselLang.hpp"
+#include "simulator/AIFSSimulator.hpp"
 #include "ui/ConsolePanel.hpp"
 #include "ui/EditorPanel.hpp"
 #include "ui/ToolbarPanel.hpp"
 #include "ui/WorkspacePanel.hpp"
 
 #include <GLFW/glfw3.h>
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -22,6 +24,7 @@
 #include <string>
 #include <vector>
 
+#include "SimulationController.hpp"
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -334,7 +337,7 @@ static bool compileQuartz(AppState &state, const fs::path &sourceFile)
 }
 
 // ============================================================
-// AVER​​EST SIMULATION
+// KIESEL NATIVE AIFS SIMULATION
 // ============================================================
 
 static void simulateCurrentFile(AppState &state,
@@ -345,78 +348,61 @@ static void simulateCurrentFile(AppState &state,
 
     if (sourceFile.empty()) {
         state.consoleLog += "[Kiesel] No active Quartz file.\n";
-
         return;
     }
 
     if (sourceFile.extension() != ".qrz") {
         state.consoleLog += "[Kiesel] Simulation requires a .qrz source file.\n";
-
         return;
     }
 
-    // Always save before compilation.
     if (!saveEditor(state, editor))
         return;
 
-    // Always compile the latest source.
+    // Step 1: Compile Quartz into AIFS using Averest.
     if (!compileQuartz(state, sourceFile)) {
-        state.consoleLog += "[Kiesel] Simulation cancelled because compilation failed.\n";
-
+        state.consoleLog += "[Kiesel] Compilation failed. Simulation aborted.\n";
         return;
     }
 
     fs::path aifsFile = sourceFile.parent_path() / (sourceFile.stem().string() + ".aifs");
 
-    state.consoleLog += "\n--- Quartz Simulation ---\n";
-
-    state.consoleLog += "[Kiesel] Simulating: " + aifsFile.filename().string() + "\n";
-
-    fs::path averest = findAverest();
-
-    std::vector<std::string> args = {"-simul",
-                                     aifsFile.filename().string(),
-                                     "-m",
-                                     std::to_string(maxSteps),
-                                     "-log"};
-
-    state.consoleLog += "[Kiesel] Simulation steps: " + std::to_string(maxSteps) + "\n";
-
-    CommandResult result = runProcess(aifsFile.parent_path(), averest, args);
-
-    if (!result.output.empty()) {
-        state.consoleLog += "\n--- Simulation Output ---\n";
-
-        state.consoleLog += result.output;
-
-        if (state.consoleLog.back() != '\n')
-            state.consoleLog += '\n';
+    if (!fs::exists(aifsFile)) {
+        state.consoleLog += "[Kiesel] AIFS file not found: " + aifsFile.string() + "\n";
+        return;
     }
 
-    // Averest's -log option may produce a separate log file.
-    fs::path logFile = aifsFile.parent_path() / (sourceFile.stem().string() + ".log");
+    // Step 2: Run the native Kiesel simulator.
+    state.consoleLog += "\n--- Kiesel Native Simulation ---\n";
+    state.consoleLog += "[Kiesel] Input: " + aifsFile.filename().string() + "\n";
+    state.consoleLog += "[Kiesel] Steps: " + std::to_string(maxSteps) + "\n";
 
-    std::string logContents = readFile(logFile);
+    try {
+        auto result = kiesel::sim::AIFSSimulator::run(aifsFile,
+                                                      static_cast<size_t>(std::max(0, maxSteps)));
 
-    if (!logContents.empty()) {
-        state.consoleLog += "\n--- Simulation Log ---\n";
+        // Step 3: Display the execution trace.
+        std::string trace = formatTrace(result);
 
-        state.consoleLog += logContents;
+        state.consoleLog += "\n--- Execution Trace ---\n";
+        state.consoleLog += trace;
 
-        if (state.consoleLog.back() != '\n')
-            state.consoleLog += '\n';
-    }
+        // Step 4: Save the trace to a real log file.
+        fs::path logFile = sourceFile.parent_path() / (sourceFile.stem().string() + ".log");
 
-    if (result.exitCode == 0) {
-        state.consoleLog += "\n[Kiesel] Simulation completed successfully.\n";
-    } else {
-        state.consoleLog += "\n[Kiesel] Simulation failed. Exit code: "
-                            + std::to_string(result.exitCode) + "\n";
+        std::ofstream output(logFile, std::ios::binary);
 
-        if (result.terminatedBySignal) {
-            state.consoleLog += "[Kiesel] Process terminated by signal "
-                                + std::to_string(result.signalNumber) + "\n";
+        if (output.is_open()) {
+            output << trace;
+            output.close();
+            state.consoleLog += "\n[Kiesel] Log saved: " + logFile.filename().string() + "\n";
+        } else {
+            state.consoleLog += "\n[Kiesel] Could not write simulation log.\n";
         }
+    } catch (const std::exception &e) {
+        state.consoleLog += "\n[Kiesel] Simulation error: ";
+        state.consoleLog += e.what();
+        state.consoleLog += "\n";
     }
 
     refreshWorkspace(state);
@@ -542,7 +528,7 @@ int main()
         bool f5Pressed = glfwGetKey(window, GLFW_KEY_F5) == GLFW_PRESS;
 
         if (f5Pressed && !f5WasPressed) {
-            simulateCurrentFile(state, editor, DEFAULT_SIMULATION_STEPS);
+            SimulationController::simulate(state, editor);
         }
 
         f5WasPressed = f5Pressed;

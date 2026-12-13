@@ -3,6 +3,7 @@ project(KieselIDE LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(glfw3 REQUIRED)
 find_package(OpenGL REQUIRED)
@@ -25,12 +26,15 @@ add_executable(KieselIDE
     src/FileManager.hpp
     src/KieselLang.hpp
     src/Toolchain.hpp
+    src/simulator/AIFSSimulator.hpp
+    src/simulator/AIFSSimulator.cpp
     src/ui/ToolbarPanel.hpp
     src/ui/WorkspacePanel.hpp
     src/ui/EditorPanel.hpp
     src/ui/ConsolePanel.hpp
     ${IMGUI_SOURCES}
     ${TEXTEDIT_DIR}/TextEditor.cpp
+    src/SimulationController.hpp
 )
 
 target_include_directories(KieselIDE PRIVATE
@@ -42,4 +46,3 @@ target_include_directories(KieselIDE PRIVATE
 )
 
 target_link_libraries(KieselIDE PRIVATE glfw OpenGL::GL)
-
