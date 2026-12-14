@@ -433,7 +433,7 @@ int main()
 
     GLFWwindow *window = glfwCreateWindow(1360,
                                           860,
-                                          "Kiesel IDE - Quartz / Averest (RPTU)",
+                                          "Kiesel IDE - Quartz / Averest",
                                           nullptr,
                                           nullptr);
 
