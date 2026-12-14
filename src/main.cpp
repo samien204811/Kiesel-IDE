@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "SimulationController.hpp"
+#include "ui/AIFSVisualizerPanel.hpp"
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -835,8 +836,53 @@ int main()
         // EDITOR
         // ----------------------------------------------------
 
-        EditorPanel::render(state, editor, window, editorHeight, gEditorFont);
+        // ----------------------------------------------------
+        // WORKSPACE TABS
+        // ----------------------------------------------------
 
+        ImGui::BeginChild("WorkspaceTabs", ImVec2(0.0f, 38.0f), false);
+
+        if (ImGui::BeginTabBar("MainWorkspaceTabBar")) {
+            if (ImGui::BeginTabItem("  Quartz Editor  ")) {
+                state.activeWorkspaceView = AppState::WorkspaceView::Editor;
+                ImGui::EndTabItem();
+            }
+
+            if (ImGui::BeginTabItem("  AIFS Visualizer  ")) {
+                state.activeWorkspaceView = AppState::WorkspaceView::AIFSVisualizer;
+                ImGui::EndTabItem();
+            }
+
+            ImGui::EndTabBar();
+        }
+
+        ImGui::EndChild();
+
+        // ----------------------------------------------------
+        // ACTIVE WORKSPACE VIEW
+        // ----------------------------------------------------
+
+        if (state.activeWorkspaceView == AppState::WorkspaceView::Editor) {
+            EditorPanel::render(state, editor, window, editorHeight - 38.0f, gEditorFont);
+
+        } else {
+            fs::path sourceFile = getCurrentFilePath(state);
+
+            if (!sourceFile.empty() && sourceFile.extension() == ".qrz") {
+                fs::path aifsFile = sourceFile.parent_path()
+                                    / (sourceFile.stem().string() + ".aifs");
+
+                AIFSVisualizerPanel::render(state, aifsFile);
+
+            } else {
+                ImGui::BeginChild("AIFSVisualizerEmpty", ImVec2(0.0f, editorHeight - 38.0f), true);
+
+                ImGui::TextDisabled(
+                    "Select a Quartz source file to inspect its AIFS representation.");
+
+                ImGui::EndChild();
+            }
+        }
         // ----------------------------------------------------
         // RESIZABLE CONSOLE SPLITTER
         // ----------------------------------------------------

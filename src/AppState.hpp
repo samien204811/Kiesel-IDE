@@ -66,6 +66,10 @@ struct AppState
     // IDE LAYOUT
     // ========================================================
 
+    enum class WorkspaceView { Editor, AIFSVisualizer };
+
+    WorkspaceView activeWorkspaceView = WorkspaceView::Editor;
+
     bool showStatusBar = true;
     bool showActivityBar = true;
 

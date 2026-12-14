@@ -35,6 +35,7 @@ add_executable(KieselIDE
     ${IMGUI_SOURCES}
     ${TEXTEDIT_DIR}/TextEditor.cpp
     src/SimulationController.hpp
+    src/ui/AIFSVisualizerPanel.hpp
 )
 
 # Copy application assets beside the executable
