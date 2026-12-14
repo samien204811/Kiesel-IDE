@@ -323,13 +323,31 @@ Value eval(const XmlNode &node, const State &state)
             return node.name == "div" ? lhs / rhs : lhs % rhs;
         }
     }
-    if (node.name == "and" || node.name == "conj" || node.name == "or") {
-        if (node.children.size() != 2)
-            throw std::runtime_error("<" + node.name + "> expects two operands");
-        bool a = asBool(eval(node.children[0], state), node.name);
-        bool b = asBool(eval(node.children[1], state), node.name);
-        return (node.name == "and" || node.name == "conj") ? (a && b) : (a || b);
+
+    // ----------------------------------------------------
+    // BOOLEAN LOGICAL EXPRESSIONS
+    // ----------------------------------------------------
+
+    if (node.name == "and" || node.name == "conj" || node.name == "or" || node.name == "disj") {
+        if (node.children.empty())
+            throw std::runtime_error("<" + node.name + "> expects at least one operand");
+
+        const bool isAnd = node.name == "and" || node.name == "conj";
+
+        bool result = isAnd;
+
+        for (const auto &operand : node.children) {
+            const bool value = asBool(eval(operand, state), node.name);
+
+            if (isAnd)
+                result = result && value;
+            else
+                result = result || value;
+        }
+
+        return result;
     }
+
     if (node.name == "eq" || node.name == "neq" || node.name == "lt" || node.name == "intLes"
         || node.name == "le" || node.name == "gt" || node.name == "ge") {
         if (node.children.size() != 2)
@@ -421,59 +439,87 @@ void collectDeclarations(const XmlNode &root, Result &result, State &initial)
 }
 
 std::vector<Assignment> evaluateSection(const XmlNode *section,
-                                        const State &current,
+                                        State &current,
                                         const std::map<std::string, Variable> &declarations,
                                         const std::string &sectionName)
 {
     std::vector<Assignment> assignments;
+
     if (!section)
         return assignments;
 
     std::size_t i = 0;
+
     while (i < section->children.size()) {
         const XmlNode &guardNode = section->children[i++];
+
         if (guardNode.name != "if" || guardNode.children.size() != 1)
             throw std::runtime_error(sectionName + " expects alternating <if>/<assign> elements");
+
         if (i >= section->children.size())
             throw std::runtime_error(sectionName + " has a guard without an assignment");
 
         const XmlNode &assignNode = section->children[i++];
+
         if (assignNode.name != "assign")
             throw std::runtime_error(sectionName + " expected <assign> after <if>");
 
+        // Evaluate the guard against the current working state.
         const bool enabled = asBool(eval(guardNode.children.front(), current),
                                     sectionName + " guard");
+
         if (!enabled)
             continue;
 
         const XmlNode *targetNode = child(assignNode, "var");
+
         if (!targetNode)
             throw std::runtime_error("AIFS assignment has no target variable");
+
         const std::string target = basicName(*targetNode);
+
         if (target.empty())
             throw std::runtime_error("AIFS assignment target has no name");
 
         auto decl = declarations.find(target);
+
         if (decl == declarations.end())
             throw std::runtime_error("Assignment targets undeclared variable '" + target + "'");
 
         const std::string kind = attribute(assignNode, "type", "nxt");
+
         const XmlNode *expression = nullptr;
+
         for (const auto &c : assignNode.children) {
             if (c.name == "var" || c.name == "qBool" || c.name == "qInt")
                 continue;
+
             expression = &c;
             break;
         }
+
         if (!expression || expression->children.size() != 1)
             throw std::runtime_error("Unsupported assignment expression for '" + target + "'");
 
+        // Evaluate against the current working state.
         Value value = eval(expression->children.front(), current);
-        if ((decl->second.type == "bool") != std::holds_alternative<bool>(value))
-            throw std::runtime_error("Type mismatch assigning to '" + target + "'");
 
-        assignments.push_back({target, kind, value});
+        if ((decl->second.type == "bool") != std::holds_alternative<bool>(value)) {
+            throw std::runtime_error("Type mismatch assigning to '" + target + "'");
+        }
+
+        if (kind == "now") {
+            // Immediate assignment: update the current state.
+            // Subsequent expressions can observe this value.
+            current.values[target] = value;
+        } else if (kind == "nxt") {
+            // Delayed assignment: commit at the next macro-step.
+            assignments.push_back({target, kind, value});
+        } else {
+            throw std::runtime_error("Unsupported assignment type '" + kind + "'");
+        }
     }
+
     return assignments;
 }
 
@@ -580,22 +626,28 @@ std::string valueToString(const Value &value)
 Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t maxSteps)
 {
     Result result;
+
     try {
         std::ifstream input(aifsFile, std::ios::binary);
+
         if (!input)
             throw std::runtime_error("Cannot open AIFS file: " + aifsFile.string());
+
         std::ostringstream contents;
         contents << input.rdbuf();
 
         XmlNode root = XmlParser(contents.str()).parse();
+
         if (root.name != "system")
             throw std::runtime_error("AIFS root element must be <system>");
+
         result.systemName = attribute(root, "name", "<unnamed>");
 
         State current;
         collectDeclarations(root, result, current);
 
         std::map<std::string, Variable> declarations;
+
         for (const auto &variable : result.variables)
             declarations.emplace(variable.name, variable);
 
@@ -603,61 +655,78 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
         const XmlNode *ctrlFlow = child(root, "ctrlFlow");
         const XmlNode *dataFlow = child(root, "dataFlow");
 
-        // Calculate initial combinational abbreviations.
+        // ------------------------------------------------
+        // INITIAL MACRO-STEP
+        // ------------------------------------------------
+
         evaluateAbbreviations(abbreviations, current, declarations);
 
+        auto controlWrites = evaluateSection(ctrlFlow, current, declarations, "ctrlFlow");
+
+        auto dataWrites = evaluateSection(dataFlow, current, declarations, "dataFlow");
+
+        // Combine delayed assignments.
+        std::vector<Assignment> nextWrites;
+
+        nextWrites.insert(nextWrites.end(), controlWrites.begin(), controlWrites.end());
+
+        nextWrites.insert(nextWrites.end(), dataWrites.begin(), dataWrites.end());
+
+        // Refresh combinational abbreviations.
+        evaluateAbbreviations(abbreviations, current, declarations);
+
+        // Prepare the state for the next macro-step.
+        State pendingNext = current;
+
+        applyAssignments(pendingNext, nextWrites, "initial next-state transition");
+
+        // Record the initialized current state.
         result.trace.push_back({0, current, {}});
 
+        // ------------------------------------------------
+        // MACRO-STEP EXECUTION
+        // ------------------------------------------------
+
         for (std::size_t step = 1; step <= maxSteps; ++step) {
-            // All guards and RHS expressions are evaluated against the same
-            // pre-transition state. Writes become visible only at commit.
-            // Recalculate combinational abbreviations before each transition.
+            State previous = current;
+
+            // Delayed assignments from the previous reaction
+            // become the current state.
+            current = std::move(pendingNext);
+
             evaluateAbbreviations(abbreviations, current, declarations);
 
-            auto controlWrites = evaluateSection(ctrlFlow, current, declarations, "ctrlFlow");
+            // Execute control-flow actions.
+            controlWrites = evaluateSection(ctrlFlow, current, declarations, "ctrlFlow");
 
-            auto dataWrites = evaluateSection(dataFlow, current, declarations, "dataFlow");
-            std::vector<Assignment> nextWrites;
-            for (const auto &a : controlWrites) {
-                if (a.kind == "nxt")
-                    nextWrites.push_back(a);
-                else if (a.kind == "now")
-                    throw std::runtime_error("AIFS 'now' assignments require initialization "
-                                             "semantics not yet implemented.");
-                else
-                    throw std::runtime_error("Unsupported assignment type '" + a.kind + "'");
-            }
-            for (const auto &a : dataWrites) {
-                if (a.kind == "nxt")
-                    nextWrites.push_back(a);
-                else if (a.kind == "now")
-                    throw std::runtime_error("AIFS 'now' assignments require initialization "
-                                             "semantics not yet implemented.");
-                else
-                    throw std::runtime_error("Unsupported assignment type '" + a.kind + "'");
-            }
+            // Execute data-flow actions.
+            // Immediate assignments update current in order.
+            dataWrites = evaluateSection(dataFlow, current, declarations, "dataFlow");
 
-            State next = current;
-            applyAssignments(next, nextWrites, "next-state transition");
+            // Refresh abbreviations for the resulting state.
+            evaluateAbbreviations(abbreviations, current, declarations);
 
-            // Identify variables that changed during this transition.
+            // Collect delayed assignments for the next reaction.
+            nextWrites.clear();
+
+            nextWrites.insert(nextWrites.end(), controlWrites.begin(), controlWrites.end());
+
+            nextWrites.insert(nextWrites.end(), dataWrites.begin(), dataWrites.end());
+
+            pendingNext = current;
+
+            applyAssignments(pendingNext, nextWrites, "next-state transition");
+
+            // Identify changes in the current macro-step.
             std::vector<std::string> changed;
 
-            for (const auto &entry : next.values) {
-                auto previous = current.values.find(entry.first);
+            for (const auto &entry : current.values) {
+                auto old = previous.values.find(entry.first);
 
-                if (previous == current.values.end() || previous->second != entry.second) {
+                if (old == previous.values.end() || old->second != entry.second) {
                     changed.push_back(entry.first);
                 }
             }
-
-            current = std::move(next);
-
-            // Refresh abbreviations so the recorded frame represents
-            // the newly committed state.
-            evaluateAbbreviations(abbreviations, current, declarations);
-
-            // Identify variables that changed during this transition.
 
             result.trace.push_back({step, current, std::move(changed)});
         }
@@ -667,6 +736,7 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
         result.success = false;
         result.error = e.what();
     }
+
     return result;
 }
 
