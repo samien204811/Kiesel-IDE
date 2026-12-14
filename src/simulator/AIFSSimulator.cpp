@@ -421,6 +421,8 @@ void collectDeclarations(const XmlNode &root, Result &result, State &initial)
                 add(declaration, "input");
             else if (declaration.name == "output")
                 add(declaration, "output");
+            else if (declaration.name == "inout")
+                add(declaration, "inout");
             else
                 throw std::runtime_error("Unsupported interface declaration <" + declaration.name
                                          + ">");
