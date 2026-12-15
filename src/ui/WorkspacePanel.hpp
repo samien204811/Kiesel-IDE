@@ -14,7 +14,10 @@
 class WorkspacePanel
 {
 private:
-    // Font Awesome Solid glyphs
+    // ----------------------------------------------------
+    // GLYPHS & FILE STYLING
+    // ----------------------------------------------------
+
     static const char *fileIcon(const std::filesystem::path &path)
     {
         const std::string ext = path.extension().string();
@@ -28,43 +31,15 @@ private:
         if (ext == ".log")
             return "\xef\x85\x9c"; // file-lines
 
-        return fileDefaultIcon(); // fallback handled by regular file glyph below
-    }
-
-    static const char *folderIcon()
-    {
-        return "\xef\x81\xbc"; // folder-open
-    }
-
-    static const char *plusIcon()
-    {
-        return "\xef\x81\xa7"; // plus
-    }
-
-    static const char *trashIcon()
-    {
-        return "\xef\x87\xb8"; // trash
-    }
-
-    static const char *searchIcon()
-    {
-        return "\xef\x80\x82"; // magnifying-glass
-    }
-
-    static const char *gitIcon()
-    {
-        return "\xef\x84\xa6"; // FA 'code-branch' (U+F126); fallback: "\xef\x83\xa8" (sitemap, U+F0E8)
-    }
-
-    static const char *debugIcon()
-    {
-        return "\xef\x86\x88"; // bug
-    }
-
-    static const char *fileDefaultIcon()
-    {
         return "\xef\x85\x9b"; // file
     }
+
+    static const char *folderIcon() { return "\xef\x81\xbc"; } // folder-open
+    static const char *plusIcon() { return "\xef\x81\xa7"; }   // plus
+    static const char *trashIcon() { return "\xef\x87\xb8"; }  // trash
+    static const char *searchIcon() { return "\xef\x80\x82"; } // magnifying-glass
+    static const char *gitIcon() { return "\xef\x84\xa6"; }    // code-branch
+    static const char *debugIcon() { return "\xef\x86\x88"; }  // bug
 
     static ImVec4 fileColor(const std::filesystem::path &path)
     {
@@ -99,29 +74,48 @@ private:
         std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
             return static_cast<char>(std::tolower(c));
         });
-
         return value;
     }
 
     // ----------------------------------------------------
-    // ICON BUTTON
+    // SHARED HEADER & SMALL BUTTONS
     // ----------------------------------------------------
 
-    static bool iconButton(const char *id, const char *icon, const char *tooltip)
+    static void renderSectionHeader(const char *icon, const char *title)
+    {
+        constexpr float kHeaderHeight = 28.0f;
+        const float startY = ImGui::GetCursorPosY();
+        const float textY = startY + (kHeaderHeight - ImGui::GetTextLineHeight()) * 0.5f;
+
+        ImGui::SetCursorPosY(textY);
+        ImGui::TextDisabled("%s", icon);
+        ImGui::SameLine(0.0f, 7.0f);
+        ImGui::SetCursorPosY(textY);
+
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.72f, 0.76f, 0.84f, 0.90f));
+        ImGui::TextUnformatted(title);
+        ImGui::PopStyleColor();
+
+        ImGui::SetCursorPosY(startY + kHeaderHeight);
+    }
+
+    static bool iconButton(const char *id,
+                           const char *icon,
+                           const char *tooltip,
+                           const ImVec2 &size = ImVec2(24.0f, 24.0f))
     {
         ImGui::PushID(id);
 
-        // Compact icon-only button
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.0f, 3.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
-
-        const bool clicked = ImGui::Button(icon, ImVec2(23.0f, 23.0f));
+        const bool clicked = ImGui::Button(icon, size);
 
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", tooltip);
 
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar(3);
         ImGui::PopID();
 
         return clicked;
@@ -146,75 +140,92 @@ private:
                               const std::filesystem::path &path,
                               int index)
     {
-        // Layout constants (visual only)
-        constexpr float kRowHeight = 26.0f;
-        constexpr float kIconColumn = 22.0f; // fixed icon column so names line up
-        constexpr float kButtonSize = 23.0f; // matches iconButton()
+        constexpr float kRowHeight = 28.0f;
+        constexpr float kIconColumn = 24.0f;
+        constexpr float kButtonSize = 22.0f;
+        constexpr float kRowPadX = 6.0f;
 
         const std::string name = path.filename().string();
         const bool selected = isSelected(state, path);
 
         ImGui::PushID(index);
 
+        const float rowStartX = ImGui::GetCursorPosX();
+        const float rowStartY = ImGui::GetCursorPosY();
+        const float availWidth = std::max(40.0f, ImGui::GetContentRegionAvail().x);
+
         const ImVec2 rowMin = ImGui::GetCursorScreenPos();
-        const ImVec2 rowMax = ImVec2(rowMin.x + ImGui::GetContentRegionAvail().x,
-                                     rowMin.y + kRowHeight);
+        const ImVec2 rowMax = ImVec2(rowMin.x + availWidth, rowMin.y + kRowHeight);
         const bool rowHovered = ImGui::IsMouseHoveringRect(rowMin, rowMax);
 
-        const float startX = ImGui::GetCursorPosX();
-        const float rowY = ImGui::GetCursorPosY();
+        if (selected || rowHovered) {
+            ImDrawList *dl = ImGui::GetWindowDrawList();
+            const ImU32 bgCol = selected ? IM_COL32(56, 132, 210, 68) : IM_COL32(255, 255, 255, 14);
+            dl->AddRectFilled(rowMin, rowMax, bgCol, 6.0f);
+        }
 
-        // File icon (vertically centred, fixed-width column)
-        ImGui::SetCursorPosY(rowY + (kRowHeight - ImGui::GetTextLineHeight()) * 0.5f);
-
+        // File icon aligned on vertical center
+        const float textY = rowStartY + (kRowHeight - ImGui::GetTextLineHeight()) * 0.5f;
+        ImGui::SetCursorPos(ImVec2(rowStartX + kRowPadX, textY));
         ImGui::PushStyleColor(ImGuiCol_Text, fileColor(path));
         ImGui::TextUnformatted(fileIcon(path));
         ImGui::PopStyleColor();
 
-        ImGui::SameLine(startX + kIconColumn, 0.0f);
-        ImGui::SetCursorPosY(rowY);
+        // Clickable label area with horizontal padding
+        const float activeIndent = selected ? 3.0f : 0.0f;
+        const float labelX = rowStartX + kIconColumn + activeIndent;
+        const float labelWidth = std::max(36.0f,
+                                          availWidth - kIconColumn - activeIndent - kButtonSize
+                                              - kRowPadX * 2.0f);
 
-        // File name (text vertically centred inside the highlight)
-        const float deleteWidth = kButtonSize + ImGui::GetStyle().ItemSpacing.x;
-        const float available = std::max(30.0f, ImGui::GetContentRegionAvail().x - deleteWidth);
-
+        ImGui::SetCursorPos(ImVec2(labelX, rowStartY));
+        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
-        if (ImGui::Selectable(name.c_str(), selected, 0, ImVec2(available, kRowHeight))) {
+
+        if (ImGui::Selectable(name.c_str(), selected, 0, ImVec2(labelWidth, kRowHeight))) {
             openFile(state, editor, path);
         }
+
         ImGui::PopStyleVar();
+        ImGui::PopStyleColor(3);
 
-        ImGui::SameLine();
-        ImGui::SetCursorPosY(rowY + (kRowHeight - kButtonSize) * 0.5f);
+        // Delete action visible on hover or selection
+        if (rowHovered || selected) {
+            const float btnX = rowStartX + availWidth - kButtonSize - kRowPadX;
+            const float btnY = rowStartY + (kRowHeight - kButtonSize) * 0.5f;
+            ImGui::SetCursorPos(ImVec2(btnX, btnY));
 
-        // Delete action (muted until the row is hovered)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.65f, 0.18f, 0.18f, 0.80f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.50f, 0.12f, 0.12f, 1.00f));
-        ImGui::PushStyleColor(ImGuiCol_Text,
-                              rowHovered ? ImVec4(0.95f, 0.95f, 0.96f, 1.0f)
-                                         : ImVec4(0.60f, 0.60f, 0.62f, 0.45f));
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.72f, 0.20f, 0.22f, 0.85f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.55f, 0.14f, 0.16f, 1.00f));
+            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.96f, 0.98f, 0.95f));
 
-        if (iconButton("delete", trashIcon(), "Delete file")) {
-            if (FileManager::deleteFile(path)) {
-                if (selected) {
-                    state.currentFile.clear();
-                    editor.SetText("");
+            if (iconButton("delete", trashIcon(), "Delete file", ImVec2(kButtonSize, kButtonSize))) {
+                if (FileManager::deleteFile(path)) {
+                    if (selected) {
+                        state.currentFile.clear();
+                        editor.SetText("");
+                    }
+
+                    state.workspaceFiles = FileManager::listFiles(state.workDir);
+                    state.appendLog("[Deleted] " + name + "\n");
+
+                    ImGui::PopStyleColor(4);
+                    ImGui::PopID();
+                    return;
                 }
 
-                state.workspaceFiles = FileManager::listFiles(state.workDir);
-
-                state.appendLog("[Deleted] " + name + "\n");
-
-                ImGui::PopStyleColor(4);
-                ImGui::PopID();
-                return;
+                state.appendLog("[Error] Failed to delete " + name + "\n");
             }
 
-            state.appendLog("[Error] Failed to delete " + name + "\n");
+            ImGui::PopStyleColor(4);
         }
 
-        ImGui::PopStyleColor(4);
+        ImGui::SetCursorPos(ImVec2(rowStartX, rowStartY + kRowHeight + 2.0f));
+        ImGui::Dummy(ImVec2(0.0f, 0.0f));
+
         ImGui::PopID();
     }
 
@@ -226,25 +237,22 @@ private:
     {
         static std::array<char, 64> newModuleName{};
 
-        // Header row: icon + EXPLORER on left, "+" flush right
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled(folderIcon()); // or swap to a crisp FA folder UTF-8 string
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::TextDisabled("EXPLORER");
+        const float headerY = ImGui::GetCursorPosY();
+        renderSectionHeader(folderIcon(), "EXPLORER");
 
-        const float plusWidth = ImGui::CalcTextSize(plusIcon()).x
-                                + ImGui::GetStyle().FramePadding.x * 2.0f;
-        const float rightX = ImGui::GetWindowContentRegionMax().x - plusWidth;
-        if (rightX > ImGui::GetCursorPosX()) {
-            ImGui::SameLine(rightX);
-        } else {
-            ImGui::SameLine();
-        }
+        constexpr float kPlusSize = 24.0f;
+        const float availW = ImGui::GetContentRegionAvail().x;
+        ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + availW - kPlusSize,
+                                   headerY + (28.0f - kPlusSize) * 0.5f));
 
-        if (iconButton("new_module", plusIcon(), "New Quartz module")) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.04f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.10f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 1.0f, 1.0f, 0.15f));
+        if (iconButton("new_module", plusIcon(), "New Quartz module", ImVec2(kPlusSize, kPlusSize))) {
             newModuleName[0] = '\0';
             ImGui::OpenPopup("NewQuartzModule");
         }
+        ImGui::PopStyleColor(3);
 
         if (ImGui::BeginPopup("NewQuartzModule")) {
             ImGui::TextUnformatted("New Quartz Module");
@@ -287,13 +295,24 @@ private:
         if (workspaceName.empty())
             workspaceName = "KIESEL WORKSPACE";
 
-        if (ImGui::TreeNodeEx("workspace_root",
-                              ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanFullWidth,
-                              "%s  %s",
-                              folderIcon(),
-                              workspaceName.c_str())) {
-            for (size_t i = 0; i < state.workspaceFiles.size(); ++i) {
-                renderFileRow(state, editor, state.workspaceFiles[i], static_cast<int>(i));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 5.0f));
+        const bool rootOpen = ImGui::TreeNodeEx("workspace_root",
+                                                ImGuiTreeNodeFlags_DefaultOpen
+                                                    | ImGuiTreeNodeFlags_SpanFullWidth,
+                                                "%s  %s",
+                                                folderIcon(),
+                                                workspaceName.c_str());
+        ImGui::PopStyleVar();
+
+        if (rootOpen) {
+            if (state.workspaceFiles.empty()) {
+                ImGui::Indent(12.0f);
+                ImGui::TextDisabled("No files in workspace");
+                ImGui::Unindent(12.0f);
+            } else {
+                for (size_t i = 0; i < state.workspaceFiles.size(); ++i) {
+                    renderFileRow(state, editor, state.workspaceFiles[i], static_cast<int>(i));
+                }
             }
 
             ImGui::TreePop();
@@ -308,36 +327,32 @@ private:
     {
         static std::array<char, 128> searchQuery{};
 
-        ImGui::TextUnformatted(searchIcon());
-        ImGui::SameLine();
-        ImGui::TextDisabled("SEARCH");
-
+        renderSectionHeader(searchIcon(), "SEARCH");
         ImGui::Separator();
+        ImGui::Spacing();
 
         ImGui::SetNextItemWidth(-1.0f);
-
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 6.0f));
         ImGui::InputTextWithHint("##WorkspaceSearch",
-                                 "Search files...",
+                                 "Search workspace files...",
                                  searchQuery.data(),
                                  searchQuery.size());
+        ImGui::PopStyleVar(2);
 
         const std::string query = lowercase(searchQuery.data());
 
         ImGui::Spacing();
 
         int matches = 0;
-
         for (size_t i = 0; i < state.workspaceFiles.size(); ++i) {
             const auto &path = state.workspaceFiles[i];
-
             const std::string name = lowercase(path.filename().string());
 
             if (!query.empty() && name.find(query) == std::string::npos)
                 continue;
 
-            if (!query.empty())
-                ++matches;
-
+            ++matches;
             renderFileRow(state, editor, path, static_cast<int>(i));
         }
 
@@ -353,21 +368,14 @@ private:
 
     static void renderSourceControl()
     {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled(gitIcon());
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::TextDisabled("SOURCE CONTROL");
-
+        renderSectionHeader(gitIcon(), "SOURCE CONTROL");
         ImGui::Separator();
         ImGui::Spacing();
 
         ImGui::TextDisabled("Git integration is not connected yet.");
-
         ImGui::Spacing();
-
-        ImGui::TextWrapped("This view will eventually show changed files, staged changes, "
-                           "branches and commit operations.");
-
+        ImGui::TextWrapped(
+            "Planned panels include changed files, staged diffs, branches, and commits.");
         ImGui::Spacing();
 
         ImGui::BulletText("Changes");
@@ -382,37 +390,30 @@ private:
 
     static void renderDebug(AppState &state)
     {
-        ImGui::TextUnformatted(debugIcon());
-        ImGui::SameLine();
-        ImGui::TextDisabled("RUN AND DEBUG");
-
+        renderSectionHeader(debugIcon(), "RUN AND DEBUG");
         ImGui::Separator();
+        ImGui::Spacing();
 
         ImGui::TextUnformatted("Kiesel Native Simulator");
-
         ImGui::Spacing();
 
         if (state.hasSimulation()) {
             const auto &result = *state.simulation;
 
-            ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "Simulation available");
-
-            ImGui::Text("Execution frames: %zu", result.trace.size());
+            ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "Simulation ready");
+            ImGui::Text("Steps / frames: %zu", result.trace.size());
             ImGui::Text("Variables: %zu", result.variables.size());
-
             ImGui::Spacing();
 
-            if (ImGui::Button("Open Simulation Debugger")) {
+            if (ImGui::Button("Open Simulation Debugger", ImVec2(-1.0f, 28.0f))) {
                 state.showBottomPanel = true;
                 state.activeBottomTab = AppState::BottomPanelTab::Simulation;
             }
         } else {
-            ImGui::TextDisabled("No simulation available.");
-
+            ImGui::TextDisabled("No active simulation trace.");
             ImGui::Spacing();
-
-            ImGui::TextWrapped("Run a Quartz simulation using the Run button or F5 "
-                               "to populate the debugger.");
+            ImGui::TextWrapped(
+                "Run a Quartz simulation from the toolbar or press F5 to inspect execution state.");
         }
     }
 
@@ -423,11 +424,22 @@ public:
 
     static void render(AppState &state, TextEditor &editor, float width)
     {
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 10));
+        constexpr float kOuterPadX = 12.0f;
+        constexpr float kOuterPadY = 10.0f;
+        constexpr float kRightMargin = 4.0f;
 
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5, 4));
+        const float paneWidth = std::max(40.0f, width - kRightMargin);
 
-        ImGui::BeginChild("WorkspacePane", ImVec2(width, 0), false, ImGuiWindowFlags_NoScrollbar);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(kOuterPadX, kOuterPadY));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6.0f, 5.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 5.0f));
+
+        ImGui::BeginChild("WorkspacePane",
+                          ImVec2(paneWidth, 0.0f),
+                          false,
+                          ImGuiWindowFlags_NoScrollbar);
+
+        ImGui::BeginGroup();
 
         switch (state.activeSidebar) {
         case AppState::SidebarView::Explorer:
@@ -447,8 +459,10 @@ public:
             break;
         }
 
+        ImGui::EndGroup();
+
         ImGui::EndChild();
 
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar(3);
     }
 };

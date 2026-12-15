@@ -5,6 +5,7 @@
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
+#include <cstdio>
 #include <string>
 
 class ConsolePanel
@@ -12,16 +13,32 @@ class ConsolePanel
 public:
     static void render(AppState &state, GLFWwindow *window)
     {
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, surface());
+        ImGui::PushStyleColor(ImGuiCol_Border, hairline());
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
+
         ImGui::BeginChild("ConsolePane",
                           ImVec2(0, 0),
                           true,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor(2);
+
         renderTabBar(state);
 
-        ImGui::Separator();
+        // Hairline under the tab strip (replaces the default heavy separator)
+        {
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x;
+            ImGui::GetWindowDrawList()->AddLine(p, ImVec2(p.x + w, p.y), u32(hairline()), 1.0f);
+            ImGui::Dummy(ImVec2(0.0f, 1.0f));
+        }
 
         ImGui::BeginChild("ConsoleContent", ImVec2(0, 0), false);
+
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ImGui::Indent(kPad);
 
         switch (state.activeBottomTab) {
         case AppState::BottomPanelTab::Simulation:
@@ -45,46 +62,101 @@ public:
             break;
         }
 
+        ImGui::Unindent(kPad);
+
         ImGui::EndChild();
         ImGui::EndChild();
     }
 
 private:
     // ----------------------------------------------------
+    // LAYOUT + PALETTE
+    // ----------------------------------------------------
+
+    static constexpr float kPad = 16.0f;
+    static constexpr float kTabHeight = 36.0f;
+
+    static ImVec4 accent() { return ImVec4(0.90f, 0.60f, 0.30f, 1.0f); }   // selection
+    static ImVec4 positive() { return ImVec4(0.36f, 0.78f, 0.58f, 1.0f); } // changed
+
+    static ImVec4 withAlpha(ImVec4 c, float a)
+    {
+        c.w = a;
+        return c;
+    }
+
+    static ImVec4 textColor(float alpha = 1.0f)
+    {
+        return withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), alpha);
+    }
+
+    // Push a colour toward white on dark themes and toward black on light ones
+    static ImVec4 tint(const ImVec4 &c, float amount)
+    {
+        const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
+        const float target = luma < 0.5f ? 1.0f : 0.0f;
+        return ImVec4(c.x + (target - c.x) * amount,
+                      c.y + (target - c.y) * amount,
+                      c.z + (target - c.z) * amount,
+                      c.w);
+    }
+
+    static ImVec4 surface() { return tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.020f); }
+    static ImVec4 hairline() { return textColor(0.12f); }
+    static ImU32 u32(const ImVec4 &c) { return ImGui::ColorConvertFloat4ToU32(c); }
+
+    static void sectionLabel(const char *text)
+    {
+        ImGui::TextDisabled("%s", text);
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+    }
+
+    // Quiet text button used for Clear / Copy All
+    static bool quietButton(const char *label)
+    {
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 4.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, textColor(0.06f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, textColor(0.12f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, textColor(0.18f));
+
+        const bool clicked = ImGui::Button(label);
+
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(2);
+        return clicked;
+    }
+
+    // ----------------------------------------------------
     // TAB BAR
     // ----------------------------------------------------
 
     static void renderTabBar(AppState &state)
     {
-        const float tabHeight = 34.0f;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 0.0f));
-
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(3.0f, 0.0f));
-
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
 
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.18f, 0.21f, 0.26f, 1.0f));
-
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.20f, 0.24f, 0.30f, 1.0f));
-
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, textColor(0.06f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, textColor(0.10f));
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
 
-        renderTab(state, "Problems", AppState::BottomPanelTab::Problems, 88.0f, tabHeight);
-        ImGui::SameLine(0, 3);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + kPad - 14.0f);
 
-        renderTab(state, "Output", AppState::BottomPanelTab::Output, 75.0f, tabHeight);
-        ImGui::SameLine(0, 3);
+        renderTab(state, "Problems", AppState::BottomPanelTab::Problems);
+        ImGui::SameLine();
 
-        renderTab(state, "Debug Console", AppState::BottomPanelTab::DebugConsole, 125.0f, tabHeight);
-        ImGui::SameLine(0, 3);
+        renderTab(state, "Output", AppState::BottomPanelTab::Output);
+        ImGui::SameLine();
 
-        renderTab(state, "Terminal", AppState::BottomPanelTab::Terminal, 82.0f, tabHeight);
-        ImGui::SameLine(0, 3);
+        renderTab(state, "Debug Console", AppState::BottomPanelTab::DebugConsole);
+        ImGui::SameLine();
 
-        renderTab(state, "Simulation", AppState::BottomPanelTab::Simulation, 100.0f, tabHeight);
+        renderTab(state, "Terminal", AppState::BottomPanelTab::Terminal);
+        ImGui::SameLine();
+
+        renderTab(state, "Simulation", AppState::BottomPanelTab::Simulation);
 
         ImGui::PopStyleColor(4);
         ImGui::PopStyleVar(3);
@@ -94,42 +166,36 @@ private:
     // INDIVIDUAL TAB
     // ----------------------------------------------------
 
-    static void renderTab(
-        AppState &state, const char *label, AppState::BottomPanelTab tab, float width, float height)
+    static void renderTab(AppState &state, const char *label, AppState::BottomPanelTab tab)
     {
         const bool active = state.activeBottomTab == tab;
 
-        const ImVec2 position = ImGui::GetCursorScreenPos();
-
         ImGui::PushID(static_cast<int>(tab));
 
-        // Keep the text vertically centred.
+        // Width follows the label, so spacing is even whatever the text is
         const ImVec2 textSize = ImGui::CalcTextSize(label);
+        const float width = textSize.x + 28.0f;
+        const float verticalPadding = (kTabHeight - textSize.y) * 0.5f;
 
-        const float verticalPadding = (height - textSize.y) * 0.5f;
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, verticalPadding));
+        ImGui::PushStyleColor(ImGuiCol_Text, active ? textColor(0.96f) : textColor(0.55f));
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, verticalPadding));
-
-        ImGui::PushStyleColor(ImGuiCol_Text,
-                              active ? ImVec4(0.92f, 0.95f, 1.0f, 1.0f)
-                                     : ImVec4(0.60f, 0.65f, 0.73f, 1.0f));
-
-        ImGui::Button(label, ImVec2(width, height));
+        ImGui::Button(label, ImVec2(width, kTabHeight));
 
         if (ImGui::IsItemClicked())
             state.activeBottomTab = tab;
 
-        // Active tab underline.
+        // Active tab underline in the accent colour
         if (active) {
             ImDrawList *draw = ImGui::GetWindowDrawList();
 
             const ImVec2 min = ImGui::GetItemRectMin();
             const ImVec2 max = ImGui::GetItemRectMax();
 
-            draw->AddRectFilled(ImVec2(min.x + 9.0f, max.y - 2.0f),
-                                ImVec2(max.x - 9.0f, max.y),
-                                IM_COL32(80, 165, 245, 255),
-                                2.0f);
+            draw->AddRectFilled(ImVec2(min.x + 10.0f, max.y - 2.0f),
+                                ImVec2(max.x - 10.0f, max.y),
+                                u32(accent()),
+                                1.0f);
         }
 
         ImGui::PopStyleColor();
@@ -145,7 +211,7 @@ private:
     static void renderSimulation(AppState &state)
     {
         ImGui::TextUnformatted("Kiesel Simulation Debugger");
-        ImGui::Separator();
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
         if (!state.hasSimulation()) {
             ImGui::TextDisabled("No successful simulation available. Press Simulate or F5.");
@@ -163,49 +229,100 @@ private:
 
         state.currentFrame = std::min(state.currentFrame, static_cast<std::size_t>(lastFrame));
 
-        if (ImGui::Button("|<"))
+        // ---- Transport controls ----
+        constexpr float kButton = 28.0f;
+        const float rowY = ImGui::GetCursorPosY();
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, textColor(0.07f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, textColor(0.14f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, textColor(0.20f));
+
+        if (ImGui::Button("\xef\x81\x89##first", ImVec2(kButton, kButton)))
             state.firstFrame();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("First frame");
 
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, 4.0f);
 
-        if (ImGui::Button("< Previous"))
+        if (ImGui::Button("\xef\x81\x88##prev", ImVec2(kButton, kButton)))
             state.previousFrame();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Previous frame");
 
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, 4.0f);
 
-        if (ImGui::Button("Next >"))
+        if (ImGui::Button("\xef\x81\x91##next", ImVec2(kButton, kButton)))
             state.nextFrame();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Next frame");
 
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, 4.0f);
 
-        if (ImGui::Button(">|"))
+        if (ImGui::Button("\xef\x81\x90##last", ImVec2(kButton, kButton)))
             state.lastFrame();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Last frame");
 
-        ImGui::SameLine();
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(2);
 
-        ImGui::Text("Frame %zu / %d", state.currentFrame, lastFrame);
+        // Frame counter, vertically centred on the buttons
+        ImGui::SameLine(0.0f, 14.0f);
+        ImGui::SetCursorPosY(rowY + (kButton - ImGui::GetTextLineHeight()) * 0.5f);
+        ImGui::TextColored(accent(), "%zu", state.currentFrame);
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::TextDisabled("/ %d", lastFrame);
 
+        ImGui::SetCursorPosY(rowY + kButton + 10.0f);
+
+        // ---- Timeline slider ----
         int selectedFrame = static_cast<int>(state.currentFrame);
 
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 5.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 14.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 7.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, textColor(0.06f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, textColor(0.09f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, textColor(0.12f));
+        ImGui::PushStyleColor(ImGuiCol_SliderGrab, accent());
+        ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, tint(accent(), 0.15f));
+
+        ImGui::SetNextItemWidth(-kPad);
         if (ImGui::SliderInt("##SimulationTimeline", &selectedFrame, 0, lastFrame, "Frame %d")) {
             state.currentFrame = static_cast<std::size_t>(selectedFrame);
         }
 
+        ImGui::PopStyleColor(5);
+        ImGui::PopStyleVar(4);
+
         const auto &selected = result.trace[state.currentFrame];
 
-        ImGui::Spacing();
-        ImGui::Separator();
+        ImGui::Dummy(ImVec2(0.0f, 12.0f));
 
-        ImGui::TextUnformatted("VARIABLE INSPECTOR");
+        // ---- Variable inspector ----
+        sectionLabel("VARIABLE INSPECTOR");
+
+        ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(12.0f, 8.0f));
+        ImGui::PushStyleColor(ImGuiCol_TableHeaderBg,
+                              tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.05f));
+        ImGui::PushStyleColor(ImGuiCol_TableRowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_TableRowBgAlt, textColor(0.03f));
+        ImGui::PushStyleColor(ImGuiCol_TableBorderLight, hairline());
+        ImGui::PushStyleColor(ImGuiCol_TableBorderStrong, textColor(0.18f));
 
         if (ImGui::BeginTable("VariableInspector",
                               4,
-                              ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg
-                                  | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp)) {
-            ImGui::TableSetupColumn("Variable");
-            ImGui::TableSetupColumn("Previous");
-            ImGui::TableSetupColumn("Current");
-            ImGui::TableSetupColumn("Status");
+                              ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH
+                                  | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_Resizable
+                                  | ImGuiTableFlags_SizingStretchProp,
+                              ImVec2(-kPad, 0.0f))) {
+            ImGui::TableSetupColumn("Variable", ImGuiTableColumnFlags_WidthStretch, 1.4f);
+            ImGui::TableSetupColumn("Previous", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn("Current", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch, 1.0f);
 
             ImGui::TableHeadersRow();
 
@@ -220,7 +337,7 @@ private:
                                                variable.name)
                                      != selected.changedVariables.end();
 
-                std::string previousValue = "—";
+                std::string previousValue = "\xe2\x80\x94"; // em dash
 
                 if (state.currentFrame > 0) {
                     const auto &previous = result.trace[state.currentFrame - 1];
@@ -240,22 +357,32 @@ private:
                 ImGui::TextUnformatted(variable.name.c_str());
 
                 ImGui::TableSetColumnIndex(1);
-                ImGui::TextUnformatted(previousValue.c_str());
+                ImGui::TextDisabled("%s", previousValue.c_str());
 
                 ImGui::TableSetColumnIndex(2);
 
                 if (changed) {
-                    ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f),
-                                       "%s",
-                                       currentValue.c_str());
+                    ImGui::TextColored(accent(), "%s", currentValue.c_str());
                 } else {
                     ImGui::TextUnformatted(currentValue.c_str());
                 }
 
                 ImGui::TableSetColumnIndex(3);
 
+                // Status: a dot plus a quiet label
+                {
+                    const ImVec2 pos = ImGui::GetCursorScreenPos();
+                    ImGui::GetWindowDrawList()
+                        ->AddCircleFilled(ImVec2(pos.x + 4.0f,
+                                                 pos.y + ImGui::GetTextLineHeight() * 0.5f),
+                                          3.5f,
+                                          u32(changed ? positive() : textColor(0.25f)),
+                                          12);
+                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
+                }
+
                 if (changed) {
-                    ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "CHANGED");
+                    ImGui::TextColored(positive(), "CHANGED");
                 } else {
                     ImGui::TextDisabled("Unchanged");
                 }
@@ -264,14 +391,34 @@ private:
             ImGui::EndTable();
         }
 
-        ImGui::Spacing();
+        ImGui::PopStyleColor(5);
+        ImGui::PopStyleVar();
 
-        ImGui::Text("Changed variables: %zu", selected.changedVariables.size());
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+        // ---- Changed variables summary (wraps instead of running off-screen) ----
+        ImGui::TextDisabled("Changed variables: %zu", selected.changedVariables.size());
+
+        const float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x
+                                - kPad;
 
         for (const auto &name : selected.changedVariables) {
-            ImGui::SameLine();
+            const float chipWidth = ImGui::CalcTextSize(name.c_str()).x + 18.0f;
 
-            ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "%s", name.c_str());
+            ImGui::SameLine(0.0f, 10.0f);
+
+            if (ImGui::GetCursorScreenPos().x + chipWidth > rightEdge)
+                ImGui::NewLine();
+
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            ImGui::GetWindowDrawList()
+                ->AddCircleFilled(ImVec2(pos.x + 4.0f, pos.y + ImGui::GetTextLineHeight() * 0.5f),
+                                  3.0f,
+                                  u32(positive()),
+                                  12);
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.0f);
+
+            ImGui::TextColored(positive(), "%s", name.c_str());
         }
     }
 
@@ -281,60 +428,91 @@ private:
 
     static void renderConsoleLog(AppState &state, GLFWwindow *window, const char *title)
     {
-        if (ImGui::SmallButton("Clear"))
+        const float rowY = ImGui::GetCursorPosY();
+
+        if (quietButton("Clear"))
             state.clearLog();
 
-        ImGui::SameLine();
+        ImGui::SameLine(0.0f, 6.0f);
 
-        if (ImGui::SmallButton("Copy All") && window)
+        if (quietButton("Copy All") && window)
             glfwSetClipboardString(window, state.consoleLog.c_str());
 
+        // Title, right-aligned and centred on the buttons
+        const float titleWidth = ImGui::CalcTextSize(title).x;
         ImGui::SameLine();
-
+        ImGui::SetCursorPosX(
+            std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - kPad - titleWidth));
+        ImGui::SetCursorPosY(rowY + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) * 0.5f);
         ImGui::TextDisabled("%s", title);
 
-        ImGui::Separator();
+        ImGui::SetCursorPosY(rowY + ImGui::GetFrameHeight() + 8.0f);
 
         std::string buffer = state.consoleLog;
         buffer.push_back('\0');
 
-        const ImVec2 available = ImGui::GetContentRegionAvail();
+        ImVec2 available = ImGui::GetContentRegionAvail();
+        available.x = std::max(available.x - kPad, 50.0f);
+        available.y = std::max(available.y - 10.0f, 50.0f);
+
+        // Log surface: flat, borderless, roomy padding
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 10.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg,
+                              tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.045f));
+        ImGui::PushStyleColor(ImGuiCol_Border, hairline());
+        ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.86f));
 
         ImGui::InputTextMultiline("##ConsoleOutput",
                                   buffer.data(),
                                   buffer.size(),
                                   available,
                                   ImGuiInputTextFlags_ReadOnly);
+
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(3);
     }
 
     // ----------------------------------------------------
-    // PROBLEMS
+    // PLACEHOLDER VIEWS
     // ----------------------------------------------------
+
+    static void placeholderBullet(const char *text)
+    {
+        const ImVec2 pos = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(pos.x + 3.0f,
+                                                           pos.y
+                                                               + ImGui::GetTextLineHeight() * 0.5f),
+                                                    2.0f,
+                                                    u32(textColor(0.35f)),
+                                                    10);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.62f));
+        ImGui::TextUnformatted(text);
+        ImGui::PopStyleColor();
+    }
 
     static void renderProblems()
     {
-        ImGui::TextUnformatted("PROBLEMS");
-        ImGui::Separator();
+        sectionLabel("PROBLEMS");
 
-        ImGui::TextDisabled("No problem collection is connected yet.");
+        ImGui::TextUnformatted("No problem collection is connected yet.");
 
-        ImGui::Spacing();
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
-        ImGui::BulletText("Compiler diagnostics will appear here.");
-        ImGui::BulletText("Quartz parsing errors will appear here.");
-        ImGui::BulletText("Simulation errors will appear here.");
+        placeholderBullet("Compiler diagnostics will appear here.");
+        placeholderBullet("Quartz parsing errors will appear here.");
+        placeholderBullet("Simulation errors will appear here.");
     }
-
-    // ----------------------------------------------------
-    // TERMINAL
-    // ----------------------------------------------------
 
     static void renderTerminal()
     {
-        ImGui::TextUnformatted("INTEGRATED TERMINAL");
-        ImGui::Separator();
+        sectionLabel("INTEGRATED TERMINAL");
 
-        ImGui::TextDisabled("The integrated terminal has not been implemented yet.");
+        ImGui::TextUnformatted("The integrated terminal has not been implemented yet.");
+
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
 
         ImGui::TextDisabled("This panel will eventually support shell commands.");
     }
