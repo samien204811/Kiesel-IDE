@@ -460,11 +460,17 @@ int main()
 
     ImGui::StyleColorsDark();
 
+    namespace fs = std::filesystem;
+
+    fs::path assetPath = fs::absolute("assets");
+
     // ----------------------------------------------------
     // KIESEL UI FONT (INTER)
     // ----------------------------------------------------
 
-    ImFont *uiFont = io.Fonts->AddFontFromFileTTF("assets/fonts/Inter-Regular.ttf", 16.0f);
+    ImFont *uiFont
+        = io.Fonts->AddFontFromFileTTF((assetPath / "fonts/Inter-Regular.ttf").string().c_str(),
+                                       16.0f);
 
     if (uiFont)
         io.FontDefault = uiFont;
@@ -480,13 +486,19 @@ int main()
     iconConfig.PixelSnapH = true;
     iconConfig.GlyphMinAdvanceX = 16.0f;
 
-    io.Fonts->AddFontFromFileTTF("assets/fonts/fa-solid-900.ttf", 15.0f, &iconConfig, iconRanges);
+    io.Fonts->AddFontFromFileTTF((assetPath / "fonts/fa-solid-900.ttf").string().c_str(),
+                                 15.0f,
+                                 &iconConfig,
+                                 iconRanges);
 
     // ----------------------------------------------------
     // CODE EDITOR FONT (JETBRAINS MONO)
     // ----------------------------------------------------
 
-    gEditorFont = io.Fonts->AddFontFromFileTTF("assets/fonts/JetBrainsMono-Regular.ttf", 17.0f);
+    gEditorFont = io.Fonts->AddFontFromFileTTF((assetPath / "fonts/JetBrainsMono-Regular.ttf")
+                                                   .string()
+                                                   .c_str(),
+                                               17.0f);
 
     // ----------------------------------------------------
     // KIESEL DARK THEME
