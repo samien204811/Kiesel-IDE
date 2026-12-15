@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppState.hpp"
+#include "CodeFormatter.hpp"
 #include "FileManager.hpp"
 #include "SimulationController.hpp"
 #include "TextEditor.h"
@@ -372,15 +373,27 @@ private:
 
     static void saveFile(AppState &state, TextEditor &editor)
     {
-        const bool ok = FileManager::writeFile(state.currentFile, editor.GetText());
+        if (state.currentFile.empty()) {
+            state.appendLog("[Error] No file selected.\n");
+            return;
+        }
 
-        state.appendLog(ok ? "[Saved] " + state.currentFile.filename().string() + "\n"
-                           : "[Error] Failed to save file.\n");
+        const std::string contents = CodeFormatter::format(editor.GetText(), state.currentFile);
 
-        if (ok)
-            state.workspaceFiles = FileManager::listFiles(state.workDir);
+        const bool ok = FileManager::writeFile(state.currentFile, contents);
+
+        if (!ok) {
+            state.appendLog("[Error] Failed to save file.\n");
+            return;
+        }
+
+        // Refresh editor with formatted contents
+        editor.SetText(contents.c_str());
+
+        state.workspaceFiles = FileManager::listFiles(state.workDir);
+
+        state.appendLog("[Saved] " + state.currentFile.filename().string() + " (formatted)\n");
     }
-
     // ----------------------------------------------------
     // COMPILE
     // ----------------------------------------------------

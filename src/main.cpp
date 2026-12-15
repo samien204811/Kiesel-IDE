@@ -6,6 +6,7 @@
 
 #include "AppIcon.hpp"
 #include "AppState.hpp"
+#include "CodeFormatter.hpp"
 #include "FileManager.hpp"
 #include "KieselLang.hpp"
 #include "simulator/AIFSSimulator.hpp"
@@ -217,52 +218,11 @@ static fs::path getCurrentFilePath(const AppState &state)
         return {};
 
     fs::path file = state.currentFile;
-
-    if (file.is_relative()) {
-        fs::path workspaceFile = state.workDir / file;
-
-        std::error_code ec;
-
-        if (fs::exists(workspaceFile, ec))
-            file = workspaceFile;
+    if (file.is_relative() && !state.workDir.empty()) {
+        file = state.workDir / file;
     }
 
-    return fs::absolute(file).lexically_normal();
-}
-
-static bool saveEditor(AppState &state, TextEditor &editor)
-{
-    fs::path file = getCurrentFilePath(state);
-
-    if (file.empty()) {
-        state.consoleLog += "[Kiesel] No file selected. Cannot save.\n";
-
-        return false;
-    }
-
-    std::ofstream output(file, std::ios::binary);
-
-    if (!output.is_open()) {
-        state.consoleLog += "[Kiesel] Failed to save: " + file.string() + "\n";
-
-        return false;
-    }
-
-    std::string contents = editor.GetText();
-
-    output.write(contents.data(), static_cast<std::streamsize>(contents.size()));
-
-    if (!output.good()) {
-        state.consoleLog += "[Kiesel] Error writing source file.\n";
-
-        return false;
-    }
-
-    output.close();
-
-    state.consoleLog += "[Saved] " + file.filename().string() + "\n";
-
-    return true;
+    return fs::weakly_canonical(file);
 }
 
 static std::string readFile(const fs::path &file)
@@ -282,6 +242,58 @@ static std::string readFile(const fs::path &file)
 static void refreshWorkspace(AppState &state)
 {
     state.workspaceFiles = FileManager::listFiles(state.workDir);
+}
+
+static bool saveEditor(AppState &state, TextEditor &editor)
+{
+    fs::path file = getCurrentFilePath(state);
+
+    if (file.empty()) {
+        state.consoleLog += "[Kiesel] No file selected. Cannot save.\n";
+        return false;
+    }
+
+    const auto cursor = editor.GetCursorPosition();
+    std::string contents = CodeFormatter::format(editor.GetText(), file);
+
+    state.consoleLog += "[Formatter] Formatter executed for: " + file.filename().string() + "\n";
+
+    if (contents == editor.GetText())
+        state.consoleLog += "[Formatter] No changes produced.\n";
+    else
+        state.consoleLog += "[Formatter] Formatting changes detected.\n";
+
+    std::ofstream output(file, std::ios::binary);
+
+    if (!output.is_open()) {
+        state.consoleLog += "[Kiesel] Failed to save: " + file.string() + "\n";
+        return false;
+    }
+
+    output.write(contents.data(), static_cast<std::streamsize>(contents.size()));
+
+    if (!output.good()) {
+        state.consoleLog += "[Kiesel] Error writing source file.\n";
+        return false;
+    }
+
+    output.close();
+
+    // Refresh editor buffer from the saved file on disk and restore cursor
+    editor.SetText(readFile(file));
+
+    const int maxLine = std::max(0, editor.GetTotalLines() - 1);
+    const int targetLine = std::clamp(cursor.mLine, 0, maxLine);
+    editor.SetCursorPosition(TextEditor::Coordinates(targetLine, 0));
+    const int lineLen = static_cast<int>(editor.GetCurrentLineText().size());
+    editor.SetCursorPosition(
+        TextEditor::Coordinates(targetLine, std::clamp(cursor.mColumn, 0, lineLen)));
+
+    refreshWorkspace(state);
+
+    state.consoleLog += "[Saved] " + file.filename().string() + "\n";
+
+    return true;
 }
 
 // ============================================================
