@@ -28,80 +28,80 @@ public:
         const std::string filename = hasFile ? state.currentFile.filename().string()
                                              : "No file open";
 
-        // =================================================
-        // EDITOR HEADER
-        // =================================================
+        // // =================================================
+        // // EDITOR HEADER
+        // // =================================================
 
-        ImGui::BeginChild("EditorHeader", ImVec2(0, 52), false);
+        // ImGui::BeginChild("EditorHeader", ImVec2(0, 52), false);
 
-        // Filename
-        ImGui::SetCursorPos(ImVec2(12, 8));
+        // // Filename
+        // ImGui::SetCursorPos(ImVec2(12, 8));
 
-        ImGui::AlignTextToFramePadding();
+        // ImGui::AlignTextToFramePadding();
 
-        if (hasFile) {
-            ImGui::TextColored(ImVec4(0.85f, 0.88f, 0.94f, 1.0f), "%s", filename.c_str());
-        } else {
-            ImGui::TextDisabled("%s", filename.c_str());
-        }
+        // if (hasFile) {
+        //     ImGui::TextColored(ImVec4(0.85f, 0.88f, 0.94f, 1.0f), "%s", filename.c_str());
+        // } else {
+        //     ImGui::TextDisabled("%s", filename.c_str());
+        // }
 
-        // Editing actions
-        const float buttonWidth = 34.0f;
-        const float spacing = 5.0f;
-        const float totalWidth = buttonWidth * 3 + spacing * 2;
+        // // Editing actions
+        // const float buttonWidth = 34.0f;
+        // const float spacing = 5.0f;
+        // const float totalWidth = buttonWidth * 3 + spacing * 2;
 
-        ImGui::SameLine(ImGui::GetWindowWidth() - totalWidth - 12.0f);
+        // ImGui::SameLine(ImGui::GetWindowWidth() - totalWidth - 12.0f);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7, 5));
+        // ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7, 5));
 
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, 4));
+        // ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, 4));
 
-        if (ImGui::SmallButton("Copy"))
-            editor.Copy();
+        // if (ImGui::SmallButton("Copy"))
+        //     editor.Copy();
 
-        ImGui::SameLine();
+        // ImGui::SameLine();
 
-        if (ImGui::SmallButton("Paste"))
-            pasteFromClipboard(editor, window);
+        // if (ImGui::SmallButton("Paste"))
+        //     pasteFromClipboard(editor, window);
 
-        ImGui::SameLine();
+        // ImGui::SameLine();
 
-        if (ImGui::SmallButton("All"))
-            editor.SelectAll();
+        // if (ImGui::SmallButton("All"))
+        //     editor.SelectAll();
 
-        ImGui::PopStyleVar(2);
+        // ImGui::PopStyleVar(2);
 
-        // File breadcrumb
-        ImGui::SetCursorPos(ImVec2(12, 32));
+        // // File breadcrumb
+        // ImGui::SetCursorPos(ImVec2(12, 32));
 
-        if (hasFile) {
-            const std::string rootName = state.workDir.filename().empty()
-                                             ? state.workDir.string()
-                                             : state.workDir.filename().string();
+        // if (hasFile) {
+        //     const std::string rootName = state.workDir.filename().empty()
+        //                                      ? state.workDir.string()
+        //                                      : state.workDir.filename().string();
 
-            ImGui::TextDisabled("%s", rootName.c_str());
+        //     ImGui::TextDisabled("%s", rootName.c_str());
 
-            const auto relativePath = state.currentFile.lexically_relative(state.workDir);
+        //     const auto relativePath = state.currentFile.lexically_relative(state.workDir);
 
-            for (const auto &part : relativePath) {
-                ImGui::SameLine();
+        //     for (const auto &part : relativePath) {
+        //         ImGui::SameLine();
 
-                ImGui::TextDisabled("/");
+        //         ImGui::TextDisabled("/");
 
-                ImGui::SameLine();
+        //         ImGui::SameLine();
 
-                const std::string component = part.string();
+        //         const std::string component = part.string();
 
-                if (part == relativePath.filename())
-                    ImGui::Text("%s", component.c_str());
-                else
-                    ImGui::TextDisabled("%s", component.c_str());
-            }
-        } else {
-            ImGui::TextDisabled("Kiesel Workspace");
-        }
+        //         if (part == relativePath.filename())
+        //             ImGui::Text("%s", component.c_str());
+        //         else
+        //             ImGui::TextDisabled("%s", component.c_str());
+        //     }
+        // } else {
+        //     ImGui::TextDisabled("Kiesel Workspace");
+        // }
 
-        ImGui::EndChild();
+        // ImGui::EndChild();
 
         // =================================================
         // EDITOR

@@ -433,11 +433,7 @@ int main()
 
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 
-    GLFWwindow *window = glfwCreateWindow(1360,
-                                          860,
-                                          "Kiesel IDE - Quartz / Averest",
-                                          nullptr,
-                                          nullptr);
+    GLFWwindow *window = glfwCreateWindow(1360, 860, "Kiesel IDE - Quartz", nullptr, nullptr);
 
     if (!window) {
         glfwTerminate();
