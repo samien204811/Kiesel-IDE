@@ -53,7 +53,7 @@ private:
 
     static const char *gitIcon()
     {
-        return "\xef\x87\x93"; // git-alt
+        return "\xef\x84\xa6"; // FA 'code-branch' (U+F126); fallback: "\xef\x83\xa8" (sitemap, U+F0E8)
     }
 
     static const char *debugIcon()
@@ -206,45 +206,50 @@ private:
     {
         static std::array<char, 64> newModuleName{};
 
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.65f, 0.72f, 0.82f, 1.0f));
-
-        ImGui::TextUnformatted(folderIcon());
-
-        ImGui::PopStyleColor();
-
-        ImGui::SameLine();
-
+        // Header row: icon + EXPLORER on left, "+" flush right
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled(folderIcon()); // or swap to a crisp FA folder UTF-8 string
+        ImGui::SameLine(0.0f, 6.0f);
         ImGui::TextDisabled("EXPLORER");
 
-        ImGui::SameLine();
+        const float plusWidth = ImGui::CalcTextSize(plusIcon()).x
+                                + ImGui::GetStyle().FramePadding.x * 2.0f;
+        const float rightX = ImGui::GetWindowContentRegionMax().x - plusWidth;
+        if (rightX > ImGui::GetCursorPosX()) {
+            ImGui::SameLine(rightX);
+        } else {
+            ImGui::SameLine();
+        }
 
-        const float buttonX = ImGui::GetWindowWidth() - 39.0f;
-        ImGui::SetCursorPosX(buttonX);
-
-        if (iconButton("new_module", plusIcon(), "New Quartz module"))
+        if (iconButton("new_module", plusIcon(), "New Quartz module")) {
+            newModuleName[0] = '\0';
             ImGui::OpenPopup("NewQuartzModule");
+        }
 
         if (ImGui::BeginPopup("NewQuartzModule")) {
             ImGui::TextUnformatted("New Quartz Module");
             ImGui::Separator();
 
-            ImGui::SetNextItemWidth(180.0f);
+            ImGui::SetNextItemWidth(200.0f);
+            if (ImGui::IsWindowAppearing()) {
+                ImGui::SetKeyboardFocusHere();
+            }
 
-            ImGui::InputTextWithHint("##moduleName",
-                                     "Module name",
-                                     newModuleName.data(),
-                                     newModuleName.size());
+            const bool submitted = ImGui::InputTextWithHint("##moduleName",
+                                                            "Module name...",
+                                                            newModuleName.data(),
+                                                            newModuleName.size(),
+                                                            ImGuiInputTextFlags_EnterReturnsTrue);
 
-            if (ImGui::Button("Create", ImVec2(90, 0))) {
+            ImGui::SameLine();
+            if (submitted || ImGui::Button("Create")) {
                 if (newModuleName[0] != '\0') {
                     std::filesystem::path created
                         = FileManager::createNewModule(state.workDir, newModuleName.data());
 
                     state.currentFile = created;
                     editor.SetText(FileManager::readFile(created));
-
                     state.workspaceFiles = FileManager::listFiles(state.workDir);
-
                     state.appendLog("[Created] " + created.filename().string() + "\n");
 
                     newModuleName[0] = '\0';
@@ -255,17 +260,15 @@ private:
             ImGui::EndPopup();
         }
 
-        ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
 
         std::string workspaceName = state.workDir.filename().string();
-
         if (workspaceName.empty())
             workspaceName = "KIESEL WORKSPACE";
 
         if (ImGui::TreeNodeEx("workspace_root",
-                              ImGuiTreeNodeFlags_DefaultOpen,
+                              ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanFullWidth,
                               "%s  %s",
                               folderIcon(),
                               workspaceName.c_str())) {
@@ -330,11 +333,13 @@ private:
 
     static void renderSourceControl()
     {
-        ImGui::TextUnformatted(gitIcon());
-        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled(gitIcon());
+        ImGui::SameLine(0.0f, 6.0f);
         ImGui::TextDisabled("SOURCE CONTROL");
 
         ImGui::Separator();
+        ImGui::Spacing();
 
         ImGui::TextDisabled("Git integration is not connected yet.");
 

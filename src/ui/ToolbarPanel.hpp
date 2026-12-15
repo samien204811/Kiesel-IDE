@@ -93,19 +93,19 @@ public:
                          "Compile and Run Simulation (F5)",
                          [&]() { SimulationController::simulate(state, editor); });
 
-            ImGui::SameLine();
+            // ImGui::SameLine();
 
-            separator();
+            // separator();
 
-            iconButton("CFG", "\xef\x80\x8b", false, "Export Control Flow Graph", [&]() {
-                exportCFG(state, editor);
-            });
+            // iconButton("CFG", "\xef\x80\x8b", false, "Export Control Flow Graph", [&]() {
+            //     exportCFG(state, editor);
+            // });
 
-            ImGui::SameLine();
+            // ImGui::SameLine();
 
-            iconButton("DPN", "\xef\x95\x82", false, "Export Data Petri Net", [&]() {
-                exportDPN(state, editor);
-            });
+            // iconButton("DPN", "\xef\x95\x82", false, "Export Data Petri Net", [&]() {
+            //     exportDPN(state, editor);
+            // });
         } else {
             ImGui::TextDisabled(hasFile ? "  Open a .qrz file to enable toolchain"
                                         : "  Open a Quartz file to begin");

@@ -52,22 +52,22 @@ private:
 
         ImGui::BeginGroup();
 
-        if (ImGui::Button("|<"))
+        if (ImGui::Button("\xef\x81\x89##first")) // or your preferred UTF-8 icon hex
             state.firstFrame();
 
         ImGui::SameLine();
 
-        if (ImGui::Button("<"))
+        if (ImGui::Button("\xef\x81\x88##prev"))
             state.previousFrame();
 
         ImGui::SameLine();
 
-        if (ImGui::Button(">"))
+        if (ImGui::Button("\xef\x81\x91##next"))
             state.nextFrame();
 
         ImGui::SameLine();
 
-        if (ImGui::Button(">|"))
+        if (ImGui::Button("\xef\x81\x90##last"))
             state.lastFrame();
 
         ImGui::SameLine();
