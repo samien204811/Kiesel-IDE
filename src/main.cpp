@@ -1,3 +1,4 @@
+#define GL_SILENCE_DEPRECATION
 #include "TextEditor.h"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
@@ -604,7 +605,11 @@ int main()
 
     github[(int) TextEditor::PaletteIndex::Keyword] = IM_COL32(255, 123, 114, 255);
 
-    github[(int) TextEditor::PaletteIndex::Number] = IM_COL32(121, 192, 255, 255);
+    github[(int) TextEditor::PaletteIndex::PreprocIdentifier] = IM_COL32(255, 166, 87, 255);
+
+    github[(int) TextEditor::PaletteIndex::Number] = IM_COL32(121, 160, 255, 255);
+
+    github[(int) TextEditor::PaletteIndex::KnownIdentifier] = IM_COL32(86, 212, 221, 255);
 
     github[(int) TextEditor::PaletteIndex::String] = IM_COL32(165, 214, 255, 255);
 
@@ -616,7 +621,7 @@ int main()
 
     github[(int) TextEditor::PaletteIndex::Identifier] = IM_COL32(230, 237, 243, 255);
 
-    github[(int) TextEditor::PaletteIndex::KnownIdentifier] = IM_COL32(210, 168, 255, 255);
+    github[(int) TextEditor::PaletteIndex::KnownIdentifier] = IM_COL32(121, 192, 255, 255);
 
     github[(int) TextEditor::PaletteIndex::Preprocessor] = IM_COL32(255, 166, 87, 255);
 

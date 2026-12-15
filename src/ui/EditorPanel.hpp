@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppState.hpp"
+#include "FileManager.hpp"
 #include "TextEditor.h"
 #include "imgui.h"
 
@@ -17,33 +18,40 @@ public:
                        float height,
                        ImFont *editorFont)
     {
-        ImGui::BeginChild("EditorPane", ImVec2(0, height), true);
+        ImGui::BeginChild("EditorPane", ImVec2(0, height), false);
 
         const bool hasFile = !state.currentFile.empty();
 
         const std::string filename = hasFile ? state.currentFile.filename().string()
                                              : "No file open";
 
-        // ------------------------------------------------
+        // =================================================
         // EDITOR HEADER
-        // ------------------------------------------------
+        // =================================================
 
-        ImGui::BeginChild("EditorHeader", ImVec2(0, 68), false);
+        ImGui::BeginChild("EditorHeader", ImVec2(0, 52), false);
 
-        // First row: active file and actions
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10, 7));
-
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.18f, 0.23f, 1.0f));
-
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.22f, 0.25f, 0.31f, 1.0f));
-
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.25f, 0.28f, 0.34f, 1.0f));
+        // Filename
+        ImGui::SetCursorPos(ImVec2(12, 8));
 
         ImGui::AlignTextToFramePadding();
-        ImGui::Text("%s", filename.c_str());
 
-        ImGui::SameLine();
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - 230.0f);
+        if (hasFile) {
+            ImGui::TextColored(ImVec4(0.85f, 0.88f, 0.94f, 1.0f), "%s", filename.c_str());
+        } else {
+            ImGui::TextDisabled("%s", filename.c_str());
+        }
+
+        // Editing actions
+        const float buttonWidth = 34.0f;
+        const float spacing = 5.0f;
+        const float totalWidth = buttonWidth * 3 + spacing * 2;
+
+        ImGui::SameLine(ImGui::GetWindowWidth() - totalWidth - 12.0f);
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7, 5));
+
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, 4));
 
         if (ImGui::SmallButton("Copy"))
             editor.Copy();
@@ -55,13 +63,14 @@ public:
 
         ImGui::SameLine();
 
-        if (ImGui::SmallButton("Select All"))
+        if (ImGui::SmallButton("All"))
             editor.SelectAll();
 
-        ImGui::PopStyleColor(3);
-        ImGui::PopStyleVar();
+        ImGui::PopStyleVar(2);
 
-        // Second row: breadcrumbs
+        // File breadcrumb
+        ImGui::SetCursorPos(ImVec2(12, 32));
+
         if (hasFile) {
             const std::string rootName = state.workDir.filename().empty()
                                              ? state.workDir.string()
@@ -73,7 +82,9 @@ public:
 
             for (const auto &part : relativePath) {
                 ImGui::SameLine();
-                ImGui::TextDisabled(">");
+
+                ImGui::TextDisabled("/");
+
                 ImGui::SameLine();
 
                 const std::string component = part.string();
@@ -89,11 +100,15 @@ public:
 
         ImGui::EndChild();
 
+        // =================================================
+        // EDITOR
+        // =================================================
+
         ImGui::Separator();
 
-        // ------------------------------------------------
-        // CODE EDITOR
-        // ------------------------------------------------
+        const float statusBarHeight = 27.0f;
+
+        ImGui::BeginChild("EditorSurface", ImVec2(0, -statusBarHeight), false);
 
         if (editorFont)
             ImGui::PushFont(editorFont);
@@ -103,9 +118,9 @@ public:
         if (editorFont)
             ImGui::PopFont();
 
-        // ------------------------------------------------
+        // =================================================
         // CONTEXT MENU
-        // ------------------------------------------------
+        // =================================================
 
         if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
             ImGui::OpenPopup("EditorContextMenu");
@@ -129,24 +144,93 @@ public:
             ImGui::EndPopup();
         }
 
-        // ------------------------------------------------
+        // =================================================
         // KEYBOARD SHORTCUTS
-        // ------------------------------------------------
+        // =================================================
 
-        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows)) {
+        const bool editorFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
+
+        if (editorFocused && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
             ImGuiIO &io = ImGui::GetIO();
 
-            const bool pasteShortcut = (io.KeySuper && ImGui::IsKeyPressed(ImGuiKey_V))
-                                       || (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V));
+            const bool command = io.KeyCtrl || io.KeySuper;
 
-            if (pasteShortcut)
-                pasteFromClipboard(editor, window);
+            if (command) {
+                if (ImGui::IsKeyPressed(ImGuiKey_C, false))
+                    editor.Copy();
+
+                if (ImGui::IsKeyPressed(ImGuiKey_X, false))
+                    editor.Cut();
+
+                if (ImGui::IsKeyPressed(ImGuiKey_V, false))
+                    pasteFromClipboard(editor, window);
+
+                if (ImGui::IsKeyPressed(ImGuiKey_A, false))
+                    editor.SelectAll();
+
+                if (ImGui::IsKeyPressed(ImGuiKey_S, false))
+                    saveFile(state, editor);
+            }
         }
+
+        ImGui::EndChild();
+
+        // =================================================
+        // EDITOR STATUS BAR
+        // =================================================
+
+        ImGui::BeginChild("EditorStatusBar", ImVec2(0, statusBarHeight), false);
+
+        ImGui::SetCursorPos(ImVec2(12, 5));
+
+        if (hasFile) {
+            const std::string extension = state.currentFile.extension().string();
+
+            ImGui::TextDisabled("%s", extension.empty() ? "Quartz" : extension.c_str());
+        } else {
+            ImGui::TextDisabled("Quartz");
+        }
+
+        ImGui::SameLine();
+
+        ImGui::TextDisabled("|");
+
+        ImGui::SameLine();
+
+        const auto cursor = editor.GetCursorPosition();
+
+        ImGui::TextDisabled("Ln %d, Col %d", cursor.mLine + 1, cursor.mColumn + 1);
+
+        ImGui::SameLine();
+
+        ImGui::TextDisabled("|");
+
+        ImGui::SameLine();
+
+        ImGui::TextDisabled("%d lines", editor.GetTotalLines());
+
+        ImGui::EndChild();
 
         ImGui::EndChild();
     }
 
 private:
+    // =====================================================
+    // SAVE
+    // =====================================================
+
+    static void saveFile(const AppState &state, TextEditor &editor)
+    {
+        if (state.currentFile.empty())
+            return;
+
+        FileManager::writeFile(state.currentFile, editor.GetText());
+    }
+
+    // =====================================================
+    // CLIPBOARD
+    // =====================================================
+
     static void pasteFromClipboard(TextEditor &editor, GLFWwindow *window)
     {
         if (!window)
