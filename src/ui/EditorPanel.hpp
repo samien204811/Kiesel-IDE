@@ -116,36 +116,57 @@ public:
         if (editorFont)
             ImGui::PushFont(editorFont);
 
-        // Persistent autocomplete state.
+        // =========================================================
+        // AUTOCOMPLETE STATE
+        // =========================================================
+
         static bool completionOpen = false;
+        static bool suppressCompletion = false; // true after accept/escape, until the user types
         static int completionSelection = 0;
         static std::string completionPrefix;
+        static std::string completionLanguage;
         static std::vector<std::string> completionMatches;
         static std::vector<std::string> completionWords;
 
-        // Build the completion list from the active language definition.
-        if (completionWords.empty()) {
+        auto closeCompletion = [&]() {
+            completionOpen = false;
+            completionPrefix.clear();
+            completionMatches.clear();
+            completionSelection = 0;
+        };
+
+        // Build completion words from the active language definition.
+        // Rebuilt if the language changes (e.g. you open a different file type).
+        {
             const auto &language = editor.GetLanguageDefinition();
 
-            for (const auto &keyword : language.mKeywords)
-                completionWords.push_back(keyword);
+            if (completionWords.empty() || completionLanguage != language.mName) {
+                completionLanguage = language.mName;
+                completionWords.clear();
 
-            for (const auto &identifier : language.mIdentifiers)
-                completionWords.push_back(identifier.first);
+                for (const auto &keyword : language.mKeywords)
+                    completionWords.push_back(keyword);
 
-            std::sort(completionWords.begin(), completionWords.end());
-            completionWords.erase(std::unique(completionWords.begin(), completionWords.end()),
-                                  completionWords.end());
+                for (const auto &identifier : language.mIdentifiers)
+                    completionWords.push_back(identifier.first);
+
+                std::sort(completionWords.begin(), completionWords.end());
+
+                completionWords.erase(std::unique(completionWords.begin(), completionWords.end()),
+                                      completionWords.end());
+
+                closeCompletion();
+            }
         }
 
-        // Intercept navigation keys while the completion popup is open.
-        const bool completionUp = completionOpen && ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
+        // =========================================================
+        // KEYBOARD INPUT
+        // =========================================================
 
+        const bool completionUp = completionOpen && ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
         const bool completionDown = completionOpen
                                     && ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
-
         const bool completionEnter = completionOpen && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
-
         const bool completionEscape = completionOpen && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 
         const bool interceptCompletionKey = completionUp || completionDown || completionEnter
@@ -161,34 +182,46 @@ public:
         if (interceptCompletionKey)
             editor.SetHandleKeyboardInputs(keyboardWasEnabled);
 
-        // Replace the partially typed identifier with the selected suggestion.
-        auto applyCompletion = [&](const std::string &candidate) {
-            const auto cursor = editor.GetCursorPosition();
-            const std::string line = editor.GetCurrentLineText();
+        // Real typing/deleting re-enables suggestions. Our own InsertText/Cut
+        // happen after Render, so their changed flag is reset by the next Render
+        // and never reaches this check.
+        if (editor.IsTextChanged())
+            suppressCompletion = false;
 
-            int start = std::min(cursor.mColumn, (int) line.size());
+        // =========================================================
+        // APPLY COMPLETION
+        // =========================================================
 
-            while (start > 0) {
-                const unsigned char ch = line[start - 1];
+        auto applyCompletion = [&](const std::string &word) {
+            auto cursor = editor.GetCursorPosition();
+            auto line = editor.GetCurrentLineText();
 
-                if (!std::isalnum(ch) && ch != '_')
-                    break;
+            size_t start = std::min((size_t) cursor.mColumn, line.size());
 
+            while (start > 0
+                   && (std::isalnum(static_cast<unsigned char>(line[start - 1]))
+                       || line[start - 1] == '_')) {
                 --start;
             }
 
-            editor.SetSelection(TextEditor::Coordinates(cursor.mLine, start), cursor);
+            editor.SetSelection(TextEditor::Coordinates(cursor.mLine, (int) start), cursor);
 
-            editor.InsertText(candidate);
+            editor.Cut(); // see note 3 below about the clipboard
+            editor.InsertText(word);
 
-            completionOpen = false;
-            completionPrefix.clear();
+            suppressCompletion = true;
+            closeCompletion();
         };
 
-        // Handle popup navigation.
+        // =========================================================
+        // HANDLE COMPLETION NAVIGATION
+        // =========================================================
+
+        bool completionAccepted = false;
+
         if (completionEscape) {
-            completionOpen = false;
-            completionPrefix.clear();
+            suppressCompletion = true;
+            closeCompletion();
         } else if (completionUp && !completionMatches.empty()) {
             completionSelection = (completionSelection - 1 + (int) completionMatches.size())
                                   % (int) completionMatches.size();
@@ -196,10 +229,16 @@ public:
             completionSelection = (completionSelection + 1) % (int) completionMatches.size();
         } else if (completionEnter && !completionMatches.empty()) {
             applyCompletion(completionMatches[completionSelection]);
+            completionAccepted = true;
         }
 
-        // Recalculate the prefix after normal editor input.
-        if (!completionEscape && !completionEnter) {
+        // =========================================================
+        // UPDATE COMPLETION MATCHES
+        // =========================================================
+
+        if (suppressCompletion) {
+            closeCompletion();
+        } else if (!completionEscape && !completionAccepted) {
             const auto cursor = editor.GetCursorPosition();
             const std::string line = editor.GetCurrentLineText();
 
@@ -224,7 +263,8 @@ public:
                 completionMatches.clear();
 
                 for (const auto &word : completionWords) {
-                    if (word.compare(0, prefix.size(), prefix) == 0)
+                    // word.size() > prefix.size() skips the exact word already typed
+                    if (word.size() > prefix.size() && word.compare(0, prefix.size(), prefix) == 0)
                         completionMatches.push_back(word);
                 }
 
@@ -235,43 +275,55 @@ public:
                                                    (int) completionMatches.size() - 1);
                 }
             } else {
-                completionOpen = false;
-                completionPrefix.clear();
-                completionMatches.clear();
+                closeCompletion();
             }
         }
 
-        // Render the completion popup beside the editor cursor.
+        // =========================================================
+        // RENDER AUTOCOMPLETE POPUP (foreground draw list, keyboard only)
+        // =========================================================
+
         if (completionOpen && !completionMatches.empty()) {
             const ImVec2 cursorScreen = editor.GetCursorScreenPosition();
+            const ImVec2 pos(cursorScreen.x, cursorScreen.y + ImGui::GetTextLineHeight());
 
-            ImGui::SetNextWindowPos(
-                ImVec2(cursorScreen.x, cursorScreen.y + ImGui::GetTextLineHeight()));
+            ImDrawList *dl = ImGui::GetForegroundDrawList();
+            ImFont *font = ImGui::GetFont();
+            const float fontSize = ImGui::GetFontSize();
+            const float rowH = ImGui::GetTextLineHeightWithSpacing();
 
-            ImGui::SetNextWindowBgAlpha(0.97f);
+            const int total = (int) completionMatches.size();
+            const int maxVisible = 8;
+            const int shown = std::min(total, maxVisible);
+            const int first = std::max(0, completionSelection - maxVisible + 1);
 
-            const ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize
-                                           | ImGuiWindowFlags_AlwaysAutoResize
-                                           | ImGuiWindowFlags_NoMove
-                                           | ImGuiWindowFlags_NoSavedSettings
-                                           | ImGuiWindowFlags_NoFocusOnAppearing
-                                           | ImGuiWindowFlags_NoNavFocus;
+            float width = 0.0f;
+            for (const auto &m : completionMatches)
+                width = std::max(width, ImGui::CalcTextSize(m.c_str()).x);
+            width += 16.0f;
 
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8, 6));
+            dl->AddRectFilled(pos,
+                              ImVec2(pos.x + width, pos.y + rowH * shown + 8.0f),
+                              IM_COL32(30, 32, 40, 250),
+                              4.0f);
 
-            if (ImGui::Begin("##QuartzAutocomplete", nullptr, flags)) {
-                for (int i = 0; i < (int) completionMatches.size(); ++i) {
-                    const bool selected = (i == completionSelection);
+            for (int i = 0; i < shown; ++i) {
+                const int index = first + i;
+                const ImVec2 p(pos.x + 8.0f, pos.y + 4.0f + i * rowH);
 
-                    if (ImGui::Selectable(completionMatches[i].c_str(), selected)) {
-                        applyCompletion(completionMatches[i]);
-                        break;
-                    }
+                if (index == completionSelection) {
+                    dl->AddRectFilled(ImVec2(pos.x + 2.0f, p.y),
+                                      ImVec2(pos.x + width - 2.0f, p.y + rowH),
+                                      IM_COL32(70, 90, 140, 255),
+                                      3.0f);
                 }
-            }
 
-            ImGui::End();
-            ImGui::PopStyleVar();
+                dl->AddText(font,
+                            fontSize,
+                            p,
+                            IM_COL32(220, 224, 235, 255),
+                            completionMatches[index].c_str());
+            }
         }
 
         if (editorFont)
