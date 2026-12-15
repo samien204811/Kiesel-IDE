@@ -22,6 +22,7 @@ set(IMGUI_SOURCES
 
 add_executable(KieselIDE
     src/main.cpp
+    src/AppIcon.hpp
     src/AppState.hpp
     src/FileManager.hpp
     src/KieselLang.hpp
@@ -41,7 +42,7 @@ add_executable(KieselIDE
 # Copy application assets beside the executable
 add_custom_command(TARGET KieselIDE POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-    "${CMAKE_SOURCE_DIR}/assets"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets"
     "$<TARGET_FILE_DIR:KieselIDE>/assets"
 )
 
@@ -54,3 +55,8 @@ target_include_directories(KieselIDE PRIVATE
 )
 
 target_link_libraries(KieselIDE PRIVATE glfw OpenGL::GL)
+
+if(APPLE)
+    target_sources(KieselIDE PRIVATE src/MacIcon.mm)
+    target_link_libraries(KieselIDE PRIVATE "-framework Cocoa")
+endif()

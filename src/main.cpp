@@ -4,6 +4,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
+#include "AppIcon.hpp"
 #include "AppState.hpp"
 #include "FileManager.hpp"
 #include "KieselLang.hpp"
@@ -441,6 +442,7 @@ int main()
     }
 
     glfwMakeContextCurrent(window);
+    applyAppIcon(window);
     glfwSwapInterval(1);
 
     // --------------------------------------------------------
