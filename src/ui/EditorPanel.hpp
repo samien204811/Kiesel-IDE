@@ -21,13 +21,18 @@ public:
                        float height,
                        ImFont *editorFont)
     {
-        ImGui::BeginChild("EditorPane", ImVec2(0, height), false);
+        constexpr float statusBarHeight = 27.0f;
+        height = std::max(height, statusBarHeight + 48.0f);
+
+        constexpr ImGuiWindowFlags kStickyFlags = ImGuiWindowFlags_NoScrollbar
+                                                  | ImGuiWindowFlags_NoScrollWithMouse;
+
+        ImGui::BeginChild("EditorPane", ImVec2(0, height), false, kStickyFlags);
 
         const bool hasFile = !state.currentFile.empty();
 
         const std::string filename = hasFile ? state.currentFile.filename().string()
                                              : "No file open";
-
         // // =================================================
         // // EDITOR HEADER
         // // =================================================
@@ -107,11 +112,7 @@ public:
         // EDITOR
         // =================================================
 
-        ImGui::Separator();
-
-        const float statusBarHeight = 27.0f;
-
-        ImGui::BeginChild("EditorSurface", ImVec2(0, -statusBarHeight), false);
+        ImGui::BeginChild("EditorSurface", ImVec2(0, -statusBarHeight), false, kStickyFlags);
 
         if (editorFont)
             ImGui::PushFont(editorFont);
@@ -387,42 +388,52 @@ public:
         ImGui::EndChild();
 
         // =================================================
-        // EDITOR STATUS BAR
+        // EDITOR STATUS BAR (STICKY FOOTER)
         // =================================================
 
-        ImGui::BeginChild("EditorStatusBar", ImVec2(0, statusBarHeight), false);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 0.0f));
+        ImGui::BeginChild("EditorStatusBar", ImVec2(0, statusBarHeight), false, kStickyFlags);
+        ImGui::PopStyleVar(2);
 
-        ImGui::SetCursorPos(ImVec2(12, 5));
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 barMin = ImGui::GetWindowPos();
+        const ImVec2 barMax = ImVec2(barMin.x + ImGui::GetWindowWidth(), barMin.y + statusBarHeight);
+        dl->AddLine(ImVec2(barMin.x, barMin.y),
+                    ImVec2(barMax.x, barMin.y),
+                    ImGui::GetColorU32(ImGuiCol_Border),
+                    1.0f);
+
+        const float textY = (statusBarHeight - ImGui::GetTextLineHeight()) * 0.5f;
+        ImGui::SetCursorPos(ImVec2(12.0f, textY));
 
         if (hasFile) {
             const std::string extension = state.currentFile.extension().string();
-
             ImGui::TextDisabled("%s", extension.empty() ? "Quartz" : extension.c_str());
         } else {
             ImGui::TextDisabled("Quartz");
         }
 
         ImGui::SameLine();
-
+        ImGui::SetCursorPosY(textY);
         ImGui::TextDisabled("|");
 
         ImGui::SameLine();
-
+        ImGui::SetCursorPosY(textY);
         const auto cursor = editor.GetCursorPosition();
-
         ImGui::TextDisabled("Ln %d, Col %d", cursor.mLine + 1, cursor.mColumn + 1);
 
         ImGui::SameLine();
-
+        ImGui::SetCursorPosY(textY);
         ImGui::TextDisabled("|");
 
         ImGui::SameLine();
-
+        ImGui::SetCursorPosY(textY);
         ImGui::TextDisabled("%d lines", editor.GetTotalLines());
 
         ImGui::EndChild();
 
-        ImGui::EndChild();
+        ImGui::EndChild(); // EditorPane
     }
 
 private:

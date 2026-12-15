@@ -855,7 +855,12 @@ int main()
         // WORKSPACE TABS
         // ----------------------------------------------------
 
-        ImGui::BeginChild("WorkspaceTabs", ImVec2(0.0f, 38.0f), false);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+                            ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
+        ImGui::BeginChild("WorkspaceTabs",
+                          ImVec2(0.0f, 38.0f),
+                          false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
         if (ImGui::BeginTabBar("MainWorkspaceTabBar")) {
             if (ImGui::BeginTabItem("  Quartz Editor  ")) {
@@ -872,14 +877,17 @@ int main()
         }
 
         ImGui::EndChild();
+        ImGui::PopStyleVar();
 
         // ----------------------------------------------------
         // ACTIVE WORKSPACE VIEW
         // ----------------------------------------------------
 
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
+                            ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
+
         if (state.activeWorkspaceView == AppState::WorkspaceView::Editor) {
             EditorPanel::render(state, editor, window, editorHeight - 38.0f, gEditorFont);
-
         } else {
             fs::path sourceFile = getCurrentFilePath(state);
 
@@ -888,9 +896,11 @@ int main()
                                     / (sourceFile.stem().string() + ".aifs");
 
                 AIFSVisualizerPanel::render(state, aifsFile);
-
             } else {
-                ImGui::BeginChild("AIFSVisualizerEmpty", ImVec2(0.0f, editorHeight - 38.0f), true);
+                ImGui::BeginChild("AIFSVisualizerEmpty",
+                                  ImVec2(0.0f, editorHeight - 38.0f),
+                                  true,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
                 ImGui::TextDisabled(
                     "Select a Quartz source file to inspect its AIFS representation.");
@@ -898,6 +908,8 @@ int main()
                 ImGui::EndChild();
             }
         }
+
+        ImGui::PopStyleVar();
         // ----------------------------------------------------
         // RESIZABLE CONSOLE SPLITTER
         // ----------------------------------------------------

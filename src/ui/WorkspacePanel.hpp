@@ -146,34 +146,54 @@ private:
                               const std::filesystem::path &path,
                               int index)
     {
+        // Layout constants (visual only)
+        constexpr float kRowHeight = 26.0f;
+        constexpr float kIconColumn = 22.0f; // fixed icon column so names line up
+        constexpr float kButtonSize = 23.0f; // matches iconButton()
+
         const std::string name = path.filename().string();
         const bool selected = isSelected(state, path);
 
         ImGui::PushID(index);
 
-        // File icon
-        ImGui::AlignTextToFramePadding();
+        const ImVec2 rowMin = ImGui::GetCursorScreenPos();
+        const ImVec2 rowMax = ImVec2(rowMin.x + ImGui::GetContentRegionAvail().x,
+                                     rowMin.y + kRowHeight);
+        const bool rowHovered = ImGui::IsMouseHoveringRect(rowMin, rowMax);
+
+        const float startX = ImGui::GetCursorPosX();
+        const float rowY = ImGui::GetCursorPosY();
+
+        // File icon (vertically centred, fixed-width column)
+        ImGui::SetCursorPosY(rowY + (kRowHeight - ImGui::GetTextLineHeight()) * 0.5f);
 
         ImGui::PushStyleColor(ImGuiCol_Text, fileColor(path));
         ImGui::TextUnformatted(fileIcon(path));
         ImGui::PopStyleColor();
 
-        ImGui::SameLine();
+        ImGui::SameLine(startX + kIconColumn, 0.0f);
+        ImGui::SetCursorPosY(rowY);
 
-        // File name
-        const float deleteWidth = 27.0f;
+        // File name (text vertically centred inside the highlight)
+        const float deleteWidth = kButtonSize + ImGui::GetStyle().ItemSpacing.x;
         const float available = std::max(30.0f, ImGui::GetContentRegionAvail().x - deleteWidth);
 
-        if (ImGui::Selectable(name.c_str(), selected, 0, ImVec2(available, 25.0f))) {
+        ImGui::PushStyleVar(ImGuiStyleVar_SelectableTextAlign, ImVec2(0.0f, 0.5f));
+        if (ImGui::Selectable(name.c_str(), selected, 0, ImVec2(available, kRowHeight))) {
             openFile(state, editor, path);
         }
+        ImGui::PopStyleVar();
 
         ImGui::SameLine();
+        ImGui::SetCursorPosY(rowY + (kRowHeight - kButtonSize) * 0.5f);
 
-        // Delete action
+        // Delete action (muted until the row is hovered)
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.65f, 0.18f, 0.18f, 0.8f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.65f, 0.18f, 0.18f, 0.80f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.50f, 0.12f, 0.12f, 1.00f));
+        ImGui::PushStyleColor(ImGuiCol_Text,
+                              rowHovered ? ImVec4(0.95f, 0.95f, 0.96f, 1.0f)
+                                         : ImVec4(0.60f, 0.60f, 0.62f, 0.45f));
 
         if (iconButton("delete", trashIcon(), "Delete file")) {
             if (FileManager::deleteFile(path)) {
@@ -186,7 +206,7 @@ private:
 
                 state.appendLog("[Deleted] " + name + "\n");
 
-                ImGui::PopStyleColor(2);
+                ImGui::PopStyleColor(4);
                 ImGui::PopID();
                 return;
             }
@@ -194,7 +214,7 @@ private:
             state.appendLog("[Error] Failed to delete " + name + "\n");
         }
 
-        ImGui::PopStyleColor(2);
+        ImGui::PopStyleColor(4);
         ImGui::PopID();
     }
 
