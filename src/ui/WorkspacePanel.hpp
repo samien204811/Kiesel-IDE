@@ -135,6 +135,101 @@ private:
         editor.SetText(FileManager::readFile(path));
     }
 
+    // ----------------------------------------------------
+    // FILE RENAME
+    // ----------------------------------------------------
+
+    struct RenameState
+    {
+        std::filesystem::path targetPath;
+        std::array<char, 128> buffer{};
+        bool openRequested = false;
+    };
+
+    static RenameState &renameState()
+    {
+        static RenameState state;
+        return state;
+    }
+
+    static bool renameFile(AppState &state,
+                           const std::filesystem::path &oldPath,
+                           const std::string &newName)
+    {
+        if (newName.empty() || newName == "." || newName == "..") {
+            state.appendLog("[Error] Invalid filename.\n");
+            return false;
+        }
+
+        if (newName.find('/') != std::string::npos || newName.find('\\') != std::string::npos) {
+            state.appendLog("[Error] Filename cannot contain path separators.\n");
+            return false;
+        }
+
+        const std::filesystem::path newPath = oldPath.parent_path() / newName;
+        if (newPath == oldPath)
+            return true;
+
+        std::error_code ec;
+        if (std::filesystem::exists(newPath, ec)) {
+            state.appendLog("[Error] Target already exists: " + newName + "\n");
+            return false;
+        }
+
+        std::filesystem::rename(oldPath, newPath, ec);
+        if (ec) {
+            state.appendLog("[Error] Failed to rename " + oldPath.filename().string() + ": "
+                            + ec.message() + "\n");
+            return false;
+        }
+
+        if (isSelected(state, oldPath)) {
+            state.currentFile = newPath;
+        }
+
+        state.workspaceFiles = FileManager::listFiles(state.workDir);
+        state.appendLog("[Renamed] " + oldPath.filename().string() + " -> " + newName + "\n");
+        return true;
+    }
+
+    static void renderRenamePopup(AppState &state)
+    {
+        auto &rs = renameState();
+
+        if (rs.openRequested) {
+            ImGui::OpenPopup("RenameFilePopup");
+            rs.openRequested = false;
+        }
+
+        if (ImGui::BeginPopup("RenameFilePopup")) {
+            ImGui::TextUnformatted("Rename File");
+            ImGui::Separator();
+
+            ImGui::SetNextItemWidth(220.0f);
+            if (ImGui::IsWindowAppearing()) {
+                ImGui::SetKeyboardFocusHere();
+            }
+
+            const bool submitted = ImGui::InputTextWithHint("##renameFileInput",
+                                                            "New filename...",
+                                                            rs.buffer.data(),
+                                                            rs.buffer.size(),
+                                                            ImGuiInputTextFlags_EnterReturnsTrue
+                                                                | ImGuiInputTextFlags_AutoSelectAll);
+
+            ImGui::SameLine();
+            if (submitted || ImGui::Button("Rename")) {
+                if (renameFile(state, rs.targetPath, rs.buffer.data())) {
+                    rs.targetPath.clear();
+                    rs.buffer[0] = '\0';
+                    ImGui::CloseCurrentPopup();
+                }
+            }
+
+            ImGui::EndPopup();
+        }
+    }
+
     static void renderFileRow(AppState &state,
                               TextEditor &editor,
                               const std::filesystem::path &path,
@@ -164,14 +259,12 @@ private:
             dl->AddRectFilled(rowMin, rowMax, bgCol, 6.0f);
         }
 
-        // File icon aligned on vertical center
         const float textY = rowStartY + (kRowHeight - ImGui::GetTextLineHeight()) * 0.5f;
         ImGui::SetCursorPos(ImVec2(rowStartX + kRowPadX, textY));
         ImGui::PushStyleColor(ImGuiCol_Text, fileColor(path));
         ImGui::TextUnformatted(fileIcon(path));
         ImGui::PopStyleColor();
 
-        // Clickable label area with horizontal padding
         const float activeIndent = selected ? 3.0f : 0.0f;
         const float labelX = rowStartX + kIconColumn + activeIndent;
         const float labelWidth = std::max(36.0f,
@@ -190,6 +283,19 @@ private:
 
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
+
+        // Right-click context menu on the file item
+        if (ImGui::BeginPopupContextItem("FileContextMenu")) {
+            if (ImGui::MenuItem("Rename")) {
+                auto &rs = renameState();
+                rs.targetPath = path;
+                std::fill(rs.buffer.begin(), rs.buffer.end(), '\0');
+                const size_t copyLen = std::min(name.size(), rs.buffer.size() - 1);
+                std::copy_n(name.data(), copyLen, rs.buffer.data());
+                rs.openRequested = true;
+            }
+            ImGui::EndPopup();
+        }
 
         // Delete action visible on hover or selection
         if (rowHovered || selected) {
@@ -458,6 +564,10 @@ public:
             renderDebug(state);
             break;
         }
+
+        // Must run every frame, outside the per-row PushID scope, so the
+        // OpenPopup / BeginPopup IDs match.
+        renderRenamePopup(state);
 
         ImGui::EndGroup();
 
