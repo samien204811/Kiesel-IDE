@@ -10,6 +10,7 @@
 #include "CodeFormatter.hpp"
 #include "FileManager.hpp"
 #include "KieselLang.hpp"
+#include "LogLanguage.hpp"
 #include "simulator/AIFSSimulator.hpp"
 #include "ui/ConsolePanel.hpp"
 #include "ui/EditorPanel.hpp"
@@ -491,6 +492,8 @@ static void updateEditorLanguage(const fs::path &file, TextEditor &editor)
         editor.SetLanguageDefinition(GetQuartzLanguageDefinition());
     } else if (extension == ".aifs") {
         editor.SetLanguageDefinition(GetAIFSLanguageDefinition());
+    } else if (extension == ".log") {
+        editor.SetLanguageDefinition(GetLogLanguageDefinition());
     }
 }
 

@@ -20,6 +20,7 @@ set(IMGUI_SOURCES
     ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp
     src/CodeFormatter.hpp
     src/AIFSLanguage.hpp
+    src/LogLanguage.hpp
 )
 
 add_executable(KieselIDE
