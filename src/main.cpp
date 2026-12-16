@@ -57,36 +57,86 @@ struct CommandResult
 };
 
 // ============================================================
-// AVER​​EST EXECUTABLE DISCOVERY
+// AVEREST EXECUTABLE DISCOVERY
 // ============================================================
+
+static fs::path findExistingFile(const fs::path &candidate)
+{
+    std::error_code ec;
+    if (!candidate.empty() && fs::exists(candidate, ec) && fs::is_regular_file(candidate, ec)) {
+        return fs::absolute(candidate, ec);
+    }
+    return {};
+}
 
 static fs::path findAverest()
 {
+#if defined(__APPLE__)
+    constexpr const char *kExeName = "AverestExe";
+#elif defined(_WIN32)
+    constexpr const char *kExeName = "AverestExe.exe";
+#else
+    constexpr const char *kExeName = "AverestExe";
+#endif
+
     // 1. User-configured executable path
-    const char *configured = std::getenv("AVEREST_PATH");
-
-    if (configured && *configured) {
+    if (const char *configured = std::getenv("AVEREST_PATH"); configured && *configured) {
         fs::path p(configured);
-
-        if (fs::exists(p) && fs::is_regular_file(p))
-            return fs::absolute(p);
+        if (fs::is_directory(p)) {
+            p /= kExeName;
+        }
+        if (fs::path found = findExistingFile(p); !found.empty()) {
+            return found;
+        }
     }
 
-    // 2. Common macOS installation locations
-    const std::vector<fs::path> candidates = {"/usr/local/bin/AverestExe",
-                                              "/opt/homebrew/bin/AverestExe",
-                                              "/usr/bin/AverestExe",
-                                              "/opt/local/bin/AverestExe"};
+    // 2. Platform-specific common installation locations (macOS first, Windows second)
+    std::vector<fs::path> candidates;
+
+#if defined(__APPLE__)
+    candidates = {
+        fs::path("/opt/homebrew/bin") / kExeName,
+        fs::path("/usr/local/bin") / kExeName,
+        fs::path("/opt/local/bin") / kExeName,
+        fs::path("/usr/bin") / kExeName,
+    };
+    if (const char *home = std::getenv("HOME"); home && *home) {
+        candidates.push_back(fs::path(home) / ".local" / "bin" / kExeName);
+        candidates.push_back(fs::path(home) / "Applications" / "Averest" / "bin" / kExeName);
+    }
+#elif defined(_WIN32)
+    if (const char *localAppData = std::getenv("LOCALAPPDATA"); localAppData && *localAppData) {
+        candidates.push_back(fs::path(localAppData) / "Programs" / "Averest" / kExeName);
+        candidates.push_back(fs::path(localAppData) / "Averest" / kExeName);
+    }
+    if (const char *programFiles = std::getenv("ProgramFiles"); programFiles && *programFiles) {
+        candidates.push_back(fs::path(programFiles) / "Averest" / kExeName);
+    }
+    if (const char *programFilesX86 = std::getenv("ProgramFiles(x86)");
+        programFilesX86 && *programFilesX86) {
+        candidates.push_back(fs::path(programFilesX86) / "Averest" / kExeName);
+    }
+#else
+    // Linux & other POSIX systems
+    candidates = {
+        fs::path("/usr/local/bin") / kExeName,
+        fs::path("/usr/bin") / kExeName,
+        fs::path("/snap/bin") / kExeName,
+    };
+    if (const char *home = std::getenv("HOME"); home && *home) {
+        candidates.push_back(fs::path(home) / ".local" / "bin" / kExeName);
+        candidates.push_back(fs::path(home) / "bin" / kExeName);
+    }
+#endif
 
     for (const auto &p : candidates) {
-        std::error_code ec;
-
-        if (fs::exists(p, ec) && fs::is_regular_file(p, ec))
-            return p;
+        if (fs::path found = findExistingFile(p); !found.empty()) {
+            return found;
+        }
     }
 
-    // 3. Let execvp search PATH
-    return "AverestExe";
+    // 3. Let OS / process spawner search PATH
+    return kExeName;
 }
 
 // ============================================================
