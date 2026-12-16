@@ -21,6 +21,7 @@ set(IMGUI_SOURCES
     src/CodeFormatter.hpp
     src/AIFSLanguage.hpp
     src/LogLanguage.hpp
+    src/TerminalPanel.hpp
 )
 
 add_executable(KieselIDE

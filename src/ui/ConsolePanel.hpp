@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppState.hpp"
+#include "TerminalPanel.hpp"
 #include "imgui.h"
 
 #include <GLFW/glfw3.h>
@@ -557,11 +558,6 @@ private:
     static void renderTerminal()
     {
         sectionLabel("INTEGRATED TERMINAL");
-
-        ImGui::TextUnformatted("The integrated terminal has not been implemented yet.");
-
-        ImGui::Dummy(ImVec2(0.0f, 4.0f));
-
-        ImGui::TextDisabled("This panel will eventually support shell commands.");
+        TerminalPanel::render();
     }
 };
