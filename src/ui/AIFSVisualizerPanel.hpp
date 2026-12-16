@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <map>
+#include <set>
 #include <string>
 #include <variant>
 #include <vector>
@@ -806,6 +807,48 @@ private:
     // VARIABLE INSPECTOR
     // ----------------------------------------------------
 
+    // Names of variables whose value differs in at least one frame (cached per trace)
+    template<typename Result>
+    static const std::set<std::string> &changingVariables(const Result &result)
+    {
+        static std::set<std::string> changing;
+        static const void *cachedTrace = nullptr;
+        static std::size_t cachedFrames = 0;
+        static std::size_t cachedVariables = 0;
+
+        const auto &trace = result.trace;
+        if (cachedTrace == static_cast<const void *>(trace.data()) && cachedFrames == trace.size()
+            && cachedVariables == result.variables.size())
+            return changing;
+
+        cachedTrace = trace.data();
+        cachedFrames = trace.size();
+        cachedVariables = result.variables.size();
+        changing.clear();
+
+        for (const auto &variable : result.variables) {
+            std::string first;
+            bool haveFirst = false;
+
+            for (const auto &frame : trace) {
+                auto it = frame.state.values.find(variable.name);
+                if (it == frame.state.values.end())
+                    continue;
+
+                const std::string text = kiesel::sim::valueToString(it->second);
+                if (!haveFirst) {
+                    first = text;
+                    haveFirst = true;
+                } else if (text != first) {
+                    changing.insert(variable.name);
+                    break;
+                }
+            }
+        }
+
+        return changing;
+    }
+
     static void variableInspector(AppState &state)
     {
         const auto &result = *state.simulation;
@@ -814,11 +857,28 @@ private:
         if (trace.empty())
             return;
 
+        static bool hideInternal = true;
+        static bool onlyChanging = false;
+
         const std::size_t frameIndex = std::min(state.currentFrame, trace.size() - 1);
 
         const auto &current = trace[frameIndex];
 
         const kiesel::sim::Frame *previous = frameIndex > 0 ? &trace[frameIndex - 1] : nullptr;
+
+        // Which variables pass the filters
+        const auto &changing = changingVariables(result);
+
+        std::vector<const decltype(result.variables)::value_type *> shown;
+        for (const auto &variable : result.variables) {
+            if (hideInternal && isHidden(variable.name))
+                continue;
+            if (onlyChanging && changing.count(variable.name) == 0)
+                continue;
+            if (current.state.values.find(variable.name) == current.state.values.end())
+                continue;
+            shown.push_back(&variable);
+        }
 
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
         ImGui::TextDisabled("SELECTED EXECUTION FRAME");
@@ -829,7 +889,20 @@ private:
                             current.changedVariables.size(),
                             result.variables.size());
 
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+
+        ImGui::Checkbox("Hide internal (__) variables", &hideInternal);
+        ImGui::SameLine(0.0f, 20.0f);
+        ImGui::Checkbox("Only variables that change over time", &onlyChanging);
+        ImGui::SameLine(0.0f, 20.0f);
+        ImGui::TextDisabled("showing %zu of %zu", shown.size(), result.variables.size());
+
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+
+        if (shown.empty()) {
+            ImGui::TextDisabled("No variables match the current filters.");
+            return;
+        }
 
         ImGui::PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(12.0f, 9.0f));
         ImGui::PushStyleColor(ImGuiCol_TableHeaderBg, surface());
@@ -842,20 +915,20 @@ private:
                               4,
                               ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH
                                   | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_PadOuterX
-                                  | ImGuiTableFlags_Resizable | ImGuiTableFlags_SizingStretchProp,
-                              ImVec2(-kPad, 0.0f))) {
+                                  | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY
+                                  | ImGuiTableFlags_SizingStretchProp,
+                              ImVec2(-kPad, -kPad))) {
             ImGui::TableSetupColumn("Variable", ImGuiTableColumnFlags_WidthStretch, 1.4f);
             ImGui::TableSetupColumn("Previous", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("Current", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+            ImGui::TableSetupScrollFreeze(0, 1); // column headers stay visible too
 
             ImGui::TableHeadersRow();
 
-            for (const auto &variable : result.variables) {
+            for (const auto *variablePtr : shown) {
+                const auto &variable = *variablePtr;
                 auto currentIt = current.state.values.find(variable.name);
-
-                if (currentIt == current.state.values.end())
-                    continue;
 
                 std::string previousValue = "\xe2\x80\x94"; // em dash
 
@@ -887,7 +960,6 @@ private:
 
                 ImGui::TableNextColumn();
 
-                // Status: a dot plus a quiet label
                 const ImVec2 pos = ImGui::GetCursorScreenPos();
                 drawDot(ImVec2(pos.x + 4.0f, pos.y + ImGui::GetTextLineHeight() * 0.5f),
                         3.5f,
@@ -1007,7 +1079,10 @@ private:
 public:
     static void render(AppState &state, const std::filesystem::path &aifsFile)
     {
-        ImGui::BeginChild("AIFSVisualizerContent", ImVec2(0.0f, 0.0f), false);
+        ImGui::BeginChild("AIFSVisualizerContent",
+                          ImVec2(0.0f, 0.0f),
+                          false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
         ImGui::Dummy(ImVec2(0.0f, 8.0f));
         ImGui::Indent(kPad);
