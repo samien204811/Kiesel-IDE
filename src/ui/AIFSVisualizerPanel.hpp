@@ -755,7 +755,8 @@ private:
             ImGui::TextColored(accent(), "No simulation trace available.");
 
             ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.65f));
-            ImGui::TextWrapped("Compile and run your Quartz program to generate execution frames.");
+            ImGui::TextWrapped(
+                "Run a Quartz (.qrz) or AIFS (.aifs) simulation to generate execution frames.");
             ImGui::PopStyleColor();
 
             if (!aifsFile.empty()) {
@@ -819,7 +820,7 @@ private:
 public:
     static void render(AppState &state, const std::filesystem::path &aifsFile)
     {
-        ImGui::BeginChild("AIFSVisualizerContent", ImVec2(0, 0), false);
+        ImGui::BeginChild("AIFSVisualizerContent", ImVec2(0.0f, 0.0f), false);
 
         ImGui::Dummy(ImVec2(0.0f, 8.0f));
         ImGui::Indent(kPad);

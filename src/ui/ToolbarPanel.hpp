@@ -17,7 +17,9 @@ public:
     static void render(AppState &state, TextEditor &editor)
     {
         const bool hasFile = !state.currentFile.empty();
-        const bool isQuartz = hasFile && state.currentFile.extension() == ".qrz";
+        const std::string ext = hasFile ? state.currentFile.extension().string() : std::string();
+        const bool isQuartz = (ext == ".qrz");
+        const bool isAifs = (ext == ".aifs");
 
         // Toolbar surface: a hair off the window background so it reads as its own band
         ImGui::PushStyleColor(ImGuiCol_ChildBg,
@@ -165,6 +167,13 @@ public:
                          ImVec4(0.22f, 0.52f, 0.38f, 1.0f),
                          "Compile and Run Simulation (F5)",
                          [&]() { SimulationController::simulate(state, editor); });
+        } else if (isAifs) {
+            actionButton("Run",
+                         "\xef\x81\x8b",
+                         ImVec4(0.18f, 0.44f, 0.32f, 1.0f),
+                         ImVec4(0.22f, 0.52f, 0.38f, 1.0f),
+                         "Run Simulation (F5)",
+                         [&]() { SimulationController::simulateAifs(state, editor); });
         } else {
             ImGui::SameLine(0.0f, kItemGap);
             ImGui::SetCursorPosY(textY);
