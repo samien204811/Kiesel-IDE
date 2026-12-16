@@ -348,8 +348,8 @@ Value eval(const XmlNode &node, const State &state)
         return result;
     }
 
-    if (node.name == "eq" || node.name == "neq" || node.name == "lt" || node.name == "intLes"
-        || node.name == "le" || node.name == "gt" || node.name == "ge") {
+    if (node.name == "eq" || node.name == "neq" || node.name == "intEqu" || node.name == "lt"
+        || node.name == "intLes" || node.name == "le" || node.name == "gt" || node.name == "ge") {
         if (node.children.size() != 2)
             throw std::runtime_error("<" + node.name + "> expects two operands");
         Value a = eval(node.children[0], state);
@@ -359,7 +359,7 @@ Value eval(const XmlNode &node, const State &state)
         bool result = false;
         if (std::holds_alternative<bool>(a)) {
             const bool x = std::get<bool>(a), y = std::get<bool>(b);
-            if (node.name == "eq")
+            if (node.name == "eq" || node.name == "intEqu")
                 result = x == y;
             else if (node.name == "neq")
                 result = x != y;
