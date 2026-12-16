@@ -105,6 +105,8 @@ struct AppState
 
     bool hasActiveQrz() const { return hasActiveFile() && currentFile.extension() == ".qrz"; }
 
+    bool hasActiveAifs() const { return hasActiveFile() && currentFile.extension() == ".aifs"; }
+
     bool hasWorkspace() const
     {
         return !workDir.empty() && std::filesystem::exists(workDir)

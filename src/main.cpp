@@ -925,15 +925,35 @@ int main()
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
         if (ImGui::BeginTabBar("MainWorkspaceTabBar")) {
-            if (ImGui::BeginTabItem("  Quartz Editor  ")) {
+            const ImGuiTabItemFlags editorFlags = (state.activeWorkspaceView
+                                                   == AppState::WorkspaceView::Editor)
+                                                      ? ImGuiTabItemFlags_SetSelected
+                                                      : ImGuiTabItemFlags_None;
+
+            const ImGuiTabItemFlags vizFlags = (state.activeWorkspaceView
+                                                == AppState::WorkspaceView::AIFSVisualizer)
+                                                   ? ImGuiTabItemFlags_SetSelected
+                                                   : ImGuiTabItemFlags_None;
+
+            // Only force SetSelected on the frame where state changed externally
+            static AppState::WorkspaceView lastSyncedView = state.activeWorkspaceView;
+            const bool externalChange = (state.activeWorkspaceView != lastSyncedView);
+
+            if (ImGui::BeginTabItem("  Quartz Editor  ",
+                                    nullptr,
+                                    externalChange ? editorFlags : ImGuiTabItemFlags_None)) {
                 state.activeWorkspaceView = AppState::WorkspaceView::Editor;
                 ImGui::EndTabItem();
             }
 
-            if (ImGui::BeginTabItem("  AIFS Visualizer  ")) {
+            if (ImGui::BeginTabItem("  AIFS Visualizer  ",
+                                    nullptr,
+                                    externalChange ? vizFlags : ImGuiTabItemFlags_None)) {
                 state.activeWorkspaceView = AppState::WorkspaceView::AIFSVisualizer;
                 ImGui::EndTabItem();
             }
+
+            lastSyncedView = state.activeWorkspaceView;
 
             ImGui::EndTabBar();
         }
@@ -951,11 +971,15 @@ int main()
         if (state.activeWorkspaceView == AppState::WorkspaceView::Editor) {
             EditorPanel::render(state, editor, window, editorHeight - 38.0f, gEditorFont);
         } else {
-            fs::path sourceFile = getCurrentFilePath(state);
+            const fs::path currentFile = getCurrentFilePath(state);
+            const std::string ext = currentFile.extension().string();
+            const bool isQuartz = (ext == ".qrz");
+            const bool isAifs = (ext == ".aifs");
 
-            if (!sourceFile.empty() && sourceFile.extension() == ".qrz") {
-                fs::path aifsFile = sourceFile.parent_path()
-                                    / (sourceFile.stem().string() + ".aifs");
+            if (!currentFile.empty() && (isQuartz || isAifs)) {
+                const fs::path aifsFile = isAifs ? currentFile
+                                                 : (currentFile.parent_path()
+                                                    / (currentFile.stem().string() + ".aifs"));
 
                 AIFSVisualizerPanel::render(state, aifsFile);
             } else {
@@ -965,7 +989,7 @@ int main()
                                   ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
                 ImGui::TextDisabled(
-                    "Select a Quartz source file to inspect its AIFS representation.");
+                    "Select a .qrz or .aifs file to inspect its AIFS representation.");
 
                 ImGui::EndChild();
             }
