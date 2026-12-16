@@ -4,6 +4,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 
+#include "AIFSLanguage.hpp"
 #include "AppIcon.hpp"
 #include "AppState.hpp"
 #include "CodeFormatter.hpp"
@@ -304,7 +305,11 @@ static bool saveEditor(AppState &state, TextEditor &editor)
     }
 
     const auto cursor = editor.GetCursorPosition();
-    std::string contents = CodeFormatter::format(editor.GetText(), file);
+    std::string contents = editor.GetText();
+
+    if (file.extension() == ".qrz") {
+        contents = CodeFormatter::format(contents, file);
+    }
 
     state.consoleLog += "[Formatter] Formatter executed for: " + file.filename().string() + "\n";
 
@@ -477,6 +482,17 @@ static void simulateCurrentFile(AppState &state,
 // MAIN APPLICATION
 // ============================================================
 static ImFont *gEditorFont = nullptr;
+
+static void updateEditorLanguage(const fs::path &file, TextEditor &editor)
+{
+    const std::string extension = file.extension().string();
+
+    if (extension == ".qrz") {
+        editor.SetLanguageDefinition(GetQuartzLanguageDefinition());
+    } else if (extension == ".aifs") {
+        editor.SetLanguageDefinition(GetAIFSLanguageDefinition());
+    }
+}
 
 int main()
 {
@@ -669,7 +685,9 @@ int main()
 
     TextEditor editor;
 
-    editor.SetLanguageDefinition(GetQuartzLanguageDefinition());
+    updateEditorLanguage(state.currentFile, editor);
+
+    fs::path lastLanguageFile = state.currentFile;
 
     TextEditor::Palette github = TextEditor::GetDarkPalette();
 
@@ -692,8 +710,6 @@ int main()
     github[(int) TextEditor::PaletteIndex::MultiLineComment] = IM_COL32(139, 148, 158, 255);
 
     github[(int) TextEditor::PaletteIndex::Identifier] = IM_COL32(230, 237, 243, 255);
-
-    github[(int) TextEditor::PaletteIndex::KnownIdentifier] = IM_COL32(121, 192, 255, 255);
 
     github[(int) TextEditor::PaletteIndex::Preprocessor] = IM_COL32(255, 166, 87, 255);
 
@@ -967,6 +983,10 @@ int main()
 
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing,
                             ImVec2(ImGui::GetStyle().ItemSpacing.x, 0.0f));
+        if (state.currentFile != lastLanguageFile) {
+            updateEditorLanguage(state.currentFile, editor);
+            lastLanguageFile = state.currentFile;
+        }
 
         if (state.activeWorkspaceView == AppState::WorkspaceView::Editor) {
             EditorPanel::render(state, editor, window, editorHeight - 38.0f, gEditorFont);

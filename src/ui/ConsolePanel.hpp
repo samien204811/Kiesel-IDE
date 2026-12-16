@@ -50,7 +50,7 @@ public:
             break;
 
         case AppState::BottomPanelTab::DebugConsole:
-            renderConsoleLog(state, window, "Debug Console");
+            renderDebugConsole();
             break;
 
         case AppState::BottomPanelTab::Problems:
@@ -426,52 +426,87 @@ private:
     // OUTPUT / DEBUG CONSOLE
     // ----------------------------------------------------
 
-    static void renderConsoleLog(AppState &state, GLFWwindow *window, const char *title)
+    static void renderConsoleToolbar(AppState &state, GLFWwindow *window, const char *title)
     {
         const float rowY = ImGui::GetCursorPosY();
+        const float btnHeight = ImGui::GetFrameHeight();
 
-        if (quietButton("Clear"))
+        if (quietButton("Clear")) {
             state.clearLog();
+        }
 
         ImGui::SameLine(0.0f, 6.0f);
 
-        if (quietButton("Copy All") && window)
+        ImGui::BeginDisabled(state.consoleLog.empty() || window == nullptr);
+        if (quietButton("Copy All")) {
             glfwSetClipboardString(window, state.consoleLog.c_str());
+        }
+        ImGui::EndDisabled();
 
-        // Title, right-aligned and centred on the buttons
-        const float titleWidth = ImGui::CalcTextSize(title).x;
-        ImGui::SameLine();
-        ImGui::SetCursorPosX(
-            std::max(ImGui::GetCursorPosX(), ImGui::GetContentRegionMax().x - kPad - titleWidth));
-        ImGui::SetCursorPosY(rowY + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) * 0.5f);
-        ImGui::TextDisabled("%s", title);
+        if (title && *title) {
+            const float titleWidth = ImGui::CalcTextSize(title).x;
+            const float rightEdge = ImGui::GetContentRegionMax().x - kPad - titleWidth;
 
-        ImGui::SetCursorPosY(rowY + ImGui::GetFrameHeight() + 8.0f);
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), rightEdge));
+            ImGui::SetCursorPosY(rowY + (btnHeight - ImGui::GetTextLineHeight()) * 0.5f);
+            ImGui::TextDisabled("%s", title);
+        }
+
+        ImGui::SetCursorPosY(rowY + btnHeight + 8.0f);
+    }
+
+    static void renderConsoleLog(AppState &state,
+                                 GLFWwindow *window,
+                                 const char *title,
+                                 bool autoScroll = true)
+    {
+        static std::size_t lastLogLength = 0;
+
+        ImGui::PushID("ConsoleLogView");
+
+        renderConsoleToolbar(state, window, title);
+
+        ImVec2 boxSize = ImGui::GetContentRegionAvail();
+        boxSize.x = std::max(boxSize.x - kPad, 50.0f);
+        boxSize.y = std::max(boxSize.y - 10.0f, 50.0f);
+
+        const ImVec4 panelBg = tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.045f);
+
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, panelBg);
+        ImGui::PushStyleColor(ImGuiCol_Border, hairline());
+
+        ImGui::BeginChild("##ConsoleScrollBox", boxSize, true, ImGuiWindowFlags_None);
 
         std::string buffer = state.consoleLog;
-        buffer.push_back('\0');
+        const ImVec2 innerAvail = ImGui::GetContentRegionAvail();
 
-        ImVec2 available = ImGui::GetContentRegionAvail();
-        available.x = std::max(available.x - kPad, 50.0f);
-        available.y = std::max(available.y - 10.0f, 50.0f);
-
-        // Log surface: flat, borderless, roomy padding
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 8.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(12.0f, 10.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_FrameBg,
-                              tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.045f));
-        ImGui::PushStyleColor(ImGuiCol_Border, hairline());
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.86f));
 
         ImGui::InputTextMultiline("##ConsoleOutput",
                                   buffer.data(),
-                                  buffer.size(),
-                                  available,
+                                  buffer.size() + 1,
+                                  innerAvail,
                                   ImGuiInputTextFlags_ReadOnly);
 
-        ImGui::PopStyleColor(3);
+        if (autoScroll && state.consoleLog.size() > lastLogLength) {
+            ImGui::SetScrollHereY(1.0f);
+        }
+        lastLogLength = state.consoleLog.size();
+
+        ImGui::PopStyleColor(2);
+        ImGui::PopStyleVar(1);
+
+        ImGui::EndChild();
+
+        ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);
+        ImGui::PopID();
     }
 
     // ----------------------------------------------------
@@ -491,6 +526,19 @@ private:
         ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.62f));
         ImGui::TextUnformatted(text);
         ImGui::PopStyleColor();
+    }
+
+    static void renderDebugConsole()
+    {
+        sectionLabel("DEBUG CONSOLE");
+
+        ImGui::TextUnformatted("No debug session is connected yet.");
+
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+        placeholderBullet("Debug console will be implemented later.");
+        placeholderBullet("Interactive expression evaluation will appear here.");
+        placeholderBullet("Step-by-step execution breakpoints will appear here.");
     }
 
     static void renderProblems()
