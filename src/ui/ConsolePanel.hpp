@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppState.hpp"
+#include "ProblemsPanel.hpp"
 #include "TerminalPanel.hpp"
 #include "imgui.h"
 
@@ -55,7 +56,7 @@ public:
             break;
 
         case AppState::BottomPanelTab::Problems:
-            renderProblems();
+            renderProblems(state);
             break;
 
         case AppState::BottomPanelTab::Terminal:
@@ -542,18 +543,7 @@ private:
         placeholderBullet("Step-by-step execution breakpoints will appear here.");
     }
 
-    static void renderProblems()
-    {
-        sectionLabel("PROBLEMS");
-
-        ImGui::TextUnformatted("No problem collection is connected yet.");
-
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
-
-        placeholderBullet("Compiler diagnostics will appear here.");
-        placeholderBullet("Quartz parsing errors will appear here.");
-        placeholderBullet("Simulation errors will appear here.");
-    }
+    static void renderProblems(AppState &state) { ProblemsPanel::render(state); }
 
     static void renderTerminal()
     {

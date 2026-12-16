@@ -22,6 +22,7 @@ set(IMGUI_SOURCES
     src/AIFSLanguage.hpp
     src/LogLanguage.hpp
     src/TerminalPanel.hpp
+    src/ProblemsPanel.hpp
 )
 
 add_executable(KieselIDE
