@@ -1,253 +1,177 @@
-# Kiesel IDE
+# KieselIDE
 
-**A native development environment for Quartz, AIFS, and hardware-oriented system simulation.**
+**An independent desktop development environment for the Quartz programming language.**
 
-Kiesel IDE is a C++ desktop application designed to make working with Quartz and Averest-based systems more accessible. It combines a code editor, toolchain integration, workspace management, and a native simulation engine in one development environment.
+KieselIDE is a C++ desktop IDE designed to bring Quartz development, compilation, AIFS simulation, and debugging into one integrated environment.
 
-Unlike a conventional editor that simply invokes external tools, Kiesel includes its own AIFS interpreter, allowing it to parse generated AIFS representations, evaluate expressions, execute state transitions, and produce simulation traces independently of Averest's simulation engine.
+Built with **Dear ImGui, GLFW, and OpenGL**, KieselIDE combines a dedicated Quartz source editor, workspace management, compiler integration, and a native AIFS simulation engine.
+
+The project is part of the broader **Kiesel ecosystem**, alongside KieselCompiler, an independent compiler infrastructure being developed to progressively replace external language-processing dependencies.
 
 ---
 
+## Overview
+
+KieselIDE aims to provide a complete development workflow for Quartz:
+
+```text
+Quartz Source (.qrz)
+       |
+       v
+  Compilation
+       |
+       v
+ AIFS Representation
+       |
+       v
+ Native AIFS Simulator
+       |
+       v
+ Simulation Results
+       |
+       v
+ Debugging and Inspection
+```
+
+Currently, Averest is used for Quartz-to-AIFS compilation, while KieselIDE uses its own native simulator to execute the generated AIFS representation.
+
+The long-term objective is to make the entire workflow independently maintainable within the Kiesel ecosystem.
+
 ## Features
 
-### Code Editor
-- Syntax-oriented code editing environment.
-- Integrated workspace and file management.
-- Direct access to the active Quartz source file.
-- Keyboard-driven development workflow.
-- Integrated compilation and simulation controls.
+### Desktop Environment
+- Native C++ desktop application.
+- GLFW and OpenGL rendering.
+- Dear ImGui interface with docking support.
+- Modular application architecture.
 
-### Averest Toolchain Integration
-- Compile Quartz (`.qrz`) source files into AIFS.
-- Integrate the Averest executable into the development workflow.
-- Capture compilation output and errors.
-- Manage generated intermediate files.
+### Quartz Editor
+- Integrated source-code editor.
+- Quartz language configuration and syntax highlighting.
+- Source-file loading and saving.
+- Dark editor theme.
 
-### Native Kiesel Simulation Engine
+### Workspace Management
+- Working-directory management.
+- Workspace file browsing.
+- Source-file selection.
+- File loading, saving, and refreshing.
 
-Kiesel includes an independent AIFS interpreter implemented in C++.
+### Compiler Integration
+- Averest executable discovery.
+- Quartz-to-AIFS compilation.
+- External process integration.
+- Compilation output and diagnostic capture.
+- Integrated compile-and-simulate workflow.
 
-The interpreter currently supports:
+### Native AIFS Simulation
+- Native AIFS document processing.
+- Simulation execution.
+- State-transition tracking.
+- Execution traces and simulation results.
+- Simulation logging.
 
-- AIFS XML parsing.
-- Boolean and integer variables.
-- Local variables, labels, and abbreviation declarations.
-- Boolean and integer constants.
-- Arithmetic operations.
-- Boolean operations and negation.
-- Integer comparisons.
-- Conditional control flow.
-- Abbreviation evaluation.
-- Synchronous next-state assignments.
-- Execution trace generation.
-- Variable-change tracking.
-
-The simulator evaluates the generated AIFS representation itself. Averest is used for Quartz compilation, not for executing the simulation.
-
-### Simulation Debugger
-
-Kiesel provides a graphical interface for inspecting recorded simulation results.
-
-Current functionality includes:
-- Execution frame navigation.
-- Previous and next frame controls.
-- First and last frame navigation.
-- Timeline slider.
-- Variable-value inspection.
-- Changed-variable highlighting.
-- Simulation output and logging.
+### Debugging Infrastructure
+- Recorded simulation history.
+- Foundation for time-travel debugging.
+- Planned variable inspection and state-change visualization.
+- Planned timeline-based execution navigation.
 
 ---
 
 ## Architecture
 
-Kiesel follows a compilation-and-interpretation architecture.
-
-```text
-             QUARTZ SOURCE
-                 (.qrz)
-                   |
-                   v
-          AVERest TOOLCHAIN
-           Quartz Compiler
-                   |
-                   v
-       AIFS INTERMEDIATE FORMAT
-                 (.aifs)
-                   |
-                   v
-        KIESEL NATIVE INTERPRETER
-            AIFSSimulator.cpp
-                   |
-          +--------+--------+
-          |                 |
-          v                 v
-    STATE TRANSITIONS   EXECUTION TRACE
-          |                 |
-          +--------+--------+
-                   |
-                   v
-         KIESEL DEBUGGER UI
-```
-
-The responsibilities are deliberately separated:
+KieselIDE is organized around independent application subsystems.
 
 | Component | Responsibility |
 |---|---|
-| Quartz | Source language |
-| Averest | Quartz-to-AIFS compilation |
-| AIFS | Intermediate representation |
-| AIFSSimulator | Native interpretation and simulation |
-| Kiesel IDE | Editing, execution control, inspection, and debugging |
+| Application | Window lifecycle, rendering, and initialization |
+| Application State | Shared application and workflow state |
+| Workspace | Project files and filesystem operations |
+| Editor | Quartz source editing |
+| Toolchain Integration | External compiler invocation |
+| AIFS Simulator | Native model execution |
+| Console | Diagnostics, logs, and execution output |
+| Debugger | Simulation history and state inspection |
 
-This architecture allows the simulator to evolve independently of the external compiler.
-
----
+The application separates the graphical interface from compilation and simulation logic, allowing individual components to evolve independently.
 
 ## Technology Stack
 
 | Technology | Purpose |
 |---|---|
-| C++17 | Core application and simulation engine |
-| Dear ImGui | Graphical user interface |
+| C++ | Core application |
+| CMake | Build system |
 | GLFW | Window and input management |
-| OpenGL | Rendering |
-| ImGuiColorTextEdit | Code editor |
-| CMake | Build configuration |
-| Averest | Quartz compilation and AIFS generation |
+| OpenGL 3.2 | Rendering |
+| Dear ImGui | Graphical interface |
+| ImGui TextEditor | Source editing |
+| Averest | Current Quartz-to-AIFS compiler |
 
----
+## Kiesel Ecosystem
+
+KieselIDE is developed alongside **KieselCompiler**.
+
+| Project | Responsibility |
+|---|---|
+| **KieselIDE** | Graphical development environment, workspace, simulation interface, and debugging |
+| **KieselCompiler** | Independent Quartz frontend, AIFS frontend, semantic analysis, intermediate representations, and compilation infrastructure |
+
+The intended architecture keeps the IDE independent of the compiler implementation. KieselCompiler will progressively provide native language-processing functionality to KieselIDE as compatibility is established.
+
+## Development Status
+
+| Subsystem | Status |
+|---|---|
+| Desktop application and docking interface | Implemented |
+| Quartz editor | Implemented foundation |
+| Workspace and file management | Implemented foundation |
+| Averest integration | Working compilation workflow |
+| Native AIFS simulator | Implemented foundation; compatibility ongoing |
+| Simulation traces and logging | Implemented foundation |
+| Time-travel debugger | In development |
+| Variable inspector | Planned |
+| AIFS explorer | Planned |
+| KieselCompiler integration | Planned |
+| Advanced simulation visualization | Planned |
+
+## Roadmap
+
+- [x] Establish the desktop application architecture.
+- [x] Integrate Dear ImGui docking.
+- [x] Implement the Quartz editor.
+- [x] Establish workspace and file management.
+- [x] Integrate the Averest compilation workflow.
+- [x] Establish a native AIFS simulator.
+- [ ] Expand AIFS compatibility and semantic correctness.
+- [ ] Develop timeline-based simulation debugging.
+- [ ] Implement variable inspection and state-change visualization.
+- [ ] Build a structured AIFS explorer.
+- [ ] Integrate KieselCompiler.
+- [ ] Expand cross-platform support.
+
+## Design Principles
+
+- **Modularity:** Keep application, editor, compiler, simulator, and debugger responsibilities separate.
+- **Independence:** Progressively reduce reliance on external toolchain components.
+- **Correctness:** Validate language and AIFS semantics against real programs and generated representations.
+- **Extensibility:** Support additional analysis, debugging, and compilation capabilities.
+- **Native execution:** Make the Kiesel simulator responsible for AIFS execution.
 
 ## Project Structure
 
-```text
-KieselIDE/
-│
-├── CMakeLists.txt
-│
-├── src/
-│   ├── main.cpp
-│   ├── AppState.hpp
-│   ├── Toolchain.hpp
-│   ├── SimulationController.hpp
-│   │
-│   ├── simulator/
-│   │   ├── AIFSSimulator.hpp
-│   │   └── AIFSSimulator.cpp
-│   │
-│   ├── ui/
-│   │   ├── ToolbarPanel.hpp
-│   │   ├── ConsolePanel.hpp
-│   │   └── ...
-│   │
-│   └── ...
-│
-└── third_party/
-    └── imgui/
-```
+The project is organized into application, editor, workspace, toolchain, and simulation subsystems. Exact directory organization may evolve as the architecture develops.
+
+## Project Scope
+
+KieselIDE is an independent implementation of a development environment for the Quartz language. It does not claim authorship of Quartz, the AIFS format, or Averest.
+
+Averest currently supplies the Quartz-to-AIFS compilation stage. Kiesel's own simulator handles AIFS execution, and KieselCompiler is being developed as an independent compiler infrastructure.
+
+## License
+
+License information will be added when the project's distribution and licensing model is finalized.
 
 ---
 
-## Requirements
-
-- C++17-compatible compiler.
-- CMake 3.16 or newer.
-- GLFW 3.
-- OpenGL.
-- Dear ImGui.
-- ImGuiColorTextEdit.
-- Averest executable for Quartz compilation.
-
-The native AIFS interpreter is implemented in C++ and does not require Averest's simulation engine.
-
----
-
-## Building
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/YOUR_USERNAME/KieselIDE.git
-cd KieselIDE
-```
-
-### 2. Configure the project
-
-```bash
-cmake -S . -B build
-```
-
-### 3. Build
-
-```bash
-cmake --build build -j8
-```
-
-### 4. Run
-
-Launch the generated executable from the build directory.
-
-> **Note:** GLFW, OpenGL, and the required Dear ImGui sources must be available to the build configuration. Averest must also be installed and accessible through the configured toolchain path to compile Quartz programs.
-
----
-
-## Using Kiesel
-
-1. Open Kiesel IDE.
-2. Open or create a Quartz source file.
-3. Write your Quartz program.
-4. Compile the source into AIFS.
-5. Press **F5** or use the Simulate toolbar action.
-6. Inspect the generated execution trace in the simulation debugger.
-
-Kiesel compiles the Quartz source through Averest and then executes the resulting AIFS using its own native interpreter.
-
----
-
-## Development Roadmap
-
-The following are planned development directions, not claims about existing functionality.
-
-- [x] C++ desktop IDE foundation.
-- [x] Quartz compilation integration.
-- [x] Native AIFS XML parser.
-- [x] Native Boolean and integer expression evaluation.
-- [x] AIFS abbreviation evaluation.
-- [x] Native state-transition simulation.
-- [x] Execution trace generation.
-- [x] Simulation frame navigation.
-- [x] Variable-change inspection.
-- [ ] Transition inspector.
-- [ ] Variable watch panel.
-- [ ] Conditional breakpoints.
-- [ ] Signal timeline visualization.
-- [ ] Step-level execution controls.
-- [ ] Expanded AIFS language coverage.
-- [ ] Automated simulator conformance tests.
-
----
-
-## Design Philosophy
-
-Kiesel is built around a simple idea:
-
-**A development environment should understand the systems it helps develop.**
-
-Rather than relying entirely on external applications for simulation and inspection, Kiesel aims to provide its own execution infrastructure, debugging tools, and visual representation of system behaviour.
-
-The long-term goal is to create a cohesive environment for developing, executing, and understanding reactive and embedded systems.
-
----
-
-## Status
-
-Kiesel IDE is under active development.
-
-The native AIFS interpreter and basic simulation debugger are operational. AIFS language coverage and simulation semantics are still being expanded and validated.
-
-Contributions, suggestions, and technical feedback are welcome.
-
----
-
-**Kiesel IDE**  
-*Built with C++17. Designed for understanding systems.*
+**KieselIDE — A native development environment for Quartz, built as part of the Kiesel ecosystem.**
