@@ -1352,8 +1352,8 @@
   <header class="top">
     <div class="wrap in">
       <a class="brand" href="#top">
-        <canvas class="brand-icon" id="brand-icon" width="56" height="56" aria-hidden="true"></canvas>
-        KieselIDE
+        <canvas class="brand-icon" id="brand-icon" data-brand-icon width="56" height="56" aria-hidden="true"></canvas>
+        Kiesel IDE
       </a>
       <nav aria-label="Primary">
         <a href="#see">Screens</a>
@@ -1812,7 +1812,7 @@
       <div>
         <a class="brand" href="#top" style="margin-bottom:16px">
           <canvas class="brand-icon" data-brand-icon width="56" height="56" aria-hidden="true"></canvas>
-          KieselIDE
+          Kiesel IDE
         </a>
         <p>An independent software project exploring a modern development environment for Quartz and AIFS. It uses
           Averest as the Quartz-to-AIFS compiler for now and does not claim authorship of the Quartz language, the AIFS
@@ -1952,11 +1952,16 @@
 
   <script>
     (() => {
-      const canvases = Array.from(document.querySelectorAll("[data-brand-icon]"));
-      if (canvases.length === 0) {
-        const fallback = document.getElementById("brand-icon");
-        if (fallback) canvases.push(fallback);
-      }
+      const canvasIds = ["brand-icon", "footer-brand-icon"];
+      const canvases = canvasIds
+        .map((id) => document.getElementById(id))
+        .filter(Boolean);
+
+      // Also pick up any extra [data-brand-icon] canvases not already listed
+      document.querySelectorAll("[data-brand-icon]").forEach((el) => {
+        if (!canvases.includes(el)) canvases.push(el);
+      });
+
       if (canvases.length === 0) return;
 
       const logicalSize = 28;
@@ -2075,7 +2080,7 @@
         drawStrand(ctx, strandB, pal.bgBot, width + 3.2);
         drawStrand(ctx, strandB, pal.amber, width);
 
-        // 5. Diagonal sheen sweep
+        // 5. Diagonal sheen sweep (identical phase across all canvases)
         const sweepT = Math.min(1, Math.max(0, phase / 0.45));
         const offset = (sweepT * 2 - 0.5) * s;
         const sheenGrad = ctx.createLinearGradient(offset - 8, 0, offset + 8, s);
@@ -2095,7 +2100,9 @@
       }
 
       function renderAll(phase = 0.26) {
-        targets.forEach((t) => renderToTarget(t, phase));
+        for (const target of targets) {
+          renderToTarget(target, phase);
+        }
       }
 
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -2109,7 +2116,6 @@
         function loop(now) {
           if (!document.hidden) {
             const phase = ((now - start) % periodMs) / periodMs;
-            // Quantize to ~30fps to save battery while keeping the sheen smooth
             const quantized = Math.round(phase * 180) / 180;
             if (quantized !== lastPhase) {
               lastPhase = quantized;
