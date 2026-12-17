@@ -7,8 +7,10 @@
   <title>Kiesel IDE — A development environment for Quartz</title>
   <meta name="description"
     content="KieselIDE is a native desktop IDE for writing, compiling, simulating and time-travel debugging Quartz programs.">
-  <link rel="icon"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='17' rx='12' ry='9' fill='%23E9A050'/%3E%3C/svg%3E">
+
+  <link id="favicon" rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%23181512' stroke='%234A4138' stroke-width='1.5'/%3E%3Cpath d='M7 16c0-5 5-6 9 0s9 5 9 0-5-6-9 0-9 5-9 0z' fill='none' stroke='%23ECE8E0' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M7 16c0 5 5 6 9 0s9-5 9 0-5 6-9 0-9-5-9 0z' fill='none' stroke='%23E58C47' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
@@ -1964,6 +1966,7 @@
 
       if (canvases.length === 0) return;
 
+      const favicon = document.getElementById("favicon");
       const logicalSize = 28;
 
       // Theme: "obsidian" (dark) or "paper" (light)
@@ -2099,33 +2102,49 @@
         ctx.stroke();
       }
 
-      function renderAll(phase = 0.26) {
+      function syncFavicon() {
+        if (!favicon || !targets[0]) return;
+        try {
+          favicon.type = "image/png";
+          favicon.href = targets[0].canvas.toDataURL("image/png");
+        } catch {
+          // Keep static SVG fallback if PNG export is unavailable
+        }
+      }
+
+      function renderAll(phase = 0.26, updateFavicon = false) {
         for (const target of targets) {
           renderToTarget(target, phase);
         }
+        if (updateFavicon) syncFavicon();
       }
 
       const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (reducedMotion) {
-        renderAll(0.26);
+        renderAll(0.26, true);
       } else {
         const start = performance.now();
         const periodMs = 6000;
         let lastPhase = -1;
+        let lastFaviconStep = -1;
 
         function loop(now) {
           if (!document.hidden) {
             const phase = ((now - start) % periodMs) / periodMs;
             const quantized = Math.round(phase * 180) / 180;
+            // Throttle favicon PNG encoding to ~6fps while keeping canvases at ~30fps
+            const faviconStep = Math.round(phase * 36) / 36;
             if (quantized !== lastPhase) {
               lastPhase = quantized;
-              renderAll(quantized);
+              const shouldSyncFavicon = faviconStep !== lastFaviconStep;
+              if (shouldSyncFavicon) lastFaviconStep = faviconStep;
+              renderAll(quantized, shouldSyncFavicon);
             }
           }
           requestAnimationFrame(loop);
         }
 
-        renderAll(0.26);
+        renderAll(0.26, true);
         requestAnimationFrame(loop);
       }
     })();
