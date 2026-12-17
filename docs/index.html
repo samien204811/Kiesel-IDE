@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KieselIDE — Project Overview &amp; Development Roadmap</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: rgba(20, 27, 41, 0.78);
+      --surface-solid: #141b29;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #e6edf7;
+      --muted: #9aa7bd;
+      --accent: #60a5fa;
+      --accent-2: #38bdf8;
+      --accent-glow: rgba(96, 165, 250, 0.18);
+      --success: #34d399;
+      --warn: #fbbf24;
+      --code-bg: #090d14;
+      --radius: 14px;
+      --max-w: 1120px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.12), transparent 36%),
+        radial-gradient(circle at 85% 15%, rgba(96, 165, 250, 0.12), transparent 40%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a {
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    code {
+      background: rgba(148, 163, 184, 0.12);
+      padding: 0.15em 0.42em;
+      border-radius: 6px;
+      font-size: 0.9em;
+      color: #bae6fd;
+    }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      overflow-x: auto;
+      font-size: 0.86rem;
+      line-height: 1.55;
+      color: #dbeafe;
+    }
+
+    pre code {
+      background: none;
+      padding: 0;
+      color: inherit;
+      font-size: inherit;
+    }
+
+    /* Header & Nav */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(11, 15, 23, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-inner {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 0.9rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    nav {
+      display: flex;
+      gap: 1.1rem;
+      flex-wrap: wrap;
+      font-size: 0.9rem;
+    }
+
+    nav a {
+      color: var(--muted);
+      transition: color 0.15s ease;
+    }
+
+    nav a:hover {
+      color: var(--text);
+      text-decoration: none;
+    }
+
+    /* Main */
+    main {
+      max-width: var(--max-w);
+      margin: 0 auto;
+      padding: 2.5rem 1.5rem 4.5rem;
+    }
+
+    /* Hero */
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 2.4rem 2rem;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+      margin-bottom: 2.2rem;
+    }
+
+    .badges {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+
+    .badge {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 0.25rem 0.65rem;
+      border-radius: 999px;
+      background: var(--accent-glow);
+      border: 1px solid rgba(96, 165, 250, 0.32);
+      color: #bfdbfe;
+    }
+
+    .badge.ok {
+      background: rgba(52, 211, 153, 0.12);
+      border-color: rgba(52, 211, 153, 0.32);
+      color: #a7f3d0;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4vw, 2.8rem);
+      line-height: 1.18;
+      letter-spacing: -0.025em;
+      margin-bottom: 0.85rem;
+    }
+
+    .lead {
+      font-size: 1.08rem;
+      color: var(--muted);
+      max-width: 74ch;
+      margin-bottom: 1.5rem;
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.65rem 1.15rem;
+      border-radius: 10px;
+      font-weight: 600;
+      font-size: 0.92rem;
+      border: 1px solid var(--border);
+      transition: transform 0.12s ease, background 0.15s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      text-decoration: none;
+    }
+
+    .btn.primary {
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #07101d;
+      border: none;
+    }
+
+    .btn.secondary {
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text);
+    }
+
+    /* Sections */
+    section {
+      margin-top: 2.8rem;
+    }
+
+    h2 {
+      font-size: 1.5rem;
+      letter-spacing: -0.015em;
+      margin-bottom: 0.9rem;
+      padding-bottom: 0.45rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    h3 {
+      font-size: 1.06rem;
+      margin-bottom: 0.45rem;
+      color: var(--text);
+    }
+
+    p {
+      color: var(--muted);
+      margin-bottom: 0.9rem;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 1.1rem;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1.1rem;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+    }
+
+    .card ul, .card ol {
+      padding-left: 1.2rem;
+      color: var(--muted);
+      font-size: 0.94rem;
+    }
+
+    .card li + li {
+      margin-top: 0.35rem;
+    }
+
+    /* Workflow */
+    .workflow {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      align-items: center;
+      margin: 1rem 0 1.4rem;
+    }
+
+    .step {
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      padding: 0.5rem 0.8rem;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .arrow {
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    /* Table */
+    .table-wrap {
+      overflow-x: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-top: 1rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+      text-align: left;
+    }
+
+    th, td {
+      padding: 0.8rem 1rem;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      background: rgba(15, 23, 42, 0.85);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    td {
+      color: var(--muted);
+    }
+
+    td:first-child {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    /* Roadmap */
+    .roadmap-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1rem;
+    }
+
+    .phase-tag {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--accent-2);
+      margin-bottom: 0.25rem;
+    }
+
+    .status {
+      display: inline-block;
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      margin-bottom: 0.55rem;
+      background: rgba(148, 163, 184, 0.12);
+      color: var(--muted);
+    }
+
+    .status.active {
+      background: rgba(52, 211, 153, 0.14);
+      color: #a7f3d0;
+    }
+
+    .status.progress {
+      background: rgba(251, 191, 36, 0.14);
+      color: #fde68a;
+    }
+
+    footer {
+      max-width: var(--max-w);
+      margin: 3rem auto 0;
+      padding: 1.5rem 1.5rem 3rem;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-inner">
+      <a class="brand" href="#top"><span class="dot"></span>KieselIDE</a>
+      <nav aria-label="Primary Navigation">
+        <a href="#overview">Overview</a>
+        <a href="#stack">Tech Stack</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#implemented">Implemented</a>
+        <a href="#debugging">Simulation &amp; Debug</a>
+        <a href="#compiler-rel">KieselCompiler</a>
+        <a href="#roadmap">Roadmap</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero" style="margin-top: 0;">
+      <div class="badges">
+        <span class="badge">C++ &amp; CMake</span>
+        <span class="badge">OpenGL 3.2 &amp; GLFW</span>
+        <span class="badge">Dear ImGui Docking</span>
+        <span class="badge">Quartz &amp; AIFS</span>
+        <span class="badge ok">Desktop &amp; Simulator Foundation Active</span>
+      </div>
+      <h1>KieselIDE</h1>
+      <p class="lead">
+        An independent desktop Integrated Development Environment (IDE) for developing, compiling,
+        inspecting, and simulating programs written in <strong>Quartz</strong>. Built with GLFW,
+        OpenGL 3.2, and Dear ImGui, KieselIDE unifies source editing, workspace management,
+        Quartz-to-AIFS compilation, native AIFS simulation, and debugging while progressively
+        integrating with the standalone <strong>KieselCompiler</strong> project.
+      </p>
+      <div class="actions">
+        <a class="btn primary" href="#implemented">View Implemented Features</a>
+        <a class="btn secondary" href="#roadmap">Explore 8-Phase Roadmap</a>
+      </div>
+    </section>
+
+    <section id="overview">
+      <h2>1. Project Overview &amp; Motivation</h2>
+      <p>
+        Existing Quartz workflows rely on external command-line tools for compilation, AIFS processing,
+        and simulation. KieselIDE brings editing, workspace management, compilation, AIFS inspection,
+        native simulation, execution logs, and debugging into a single graphical environment.
+      </p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>Core Responsibilities</h3>
+          <ul>
+            <li><strong>KieselIDE:</strong> Graphical development environment, workspace/file management, compilation workflow, native AIFS simulation, and debugging UI.</li>
+            <li><strong>KieselCompiler:</strong> Independent compiler infrastructure, Quartz frontend, AIFS frontend, semantic analysis, intermediate representations, and future compilation backends.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Design Principles</h3>
+          <ul>
+            <li><strong>Separation of concerns:</strong> Keep editor, workspace, compiler integration, simulator, and debugger modular.</li>
+            <li><strong>Native execution:</strong> Own AIFS simulation directly rather than delegating simulation to Averest.</li>
+            <li><strong>Independent compiler path:</strong> Adopt KieselCompiler without redesigning the IDE.</li>
+            <li><strong>Correctness &amp; clarity:</strong> Validate real AIFS semantics and keep clear component ownership.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="stack">
+      <h2>2. Technology Stack</h2>
+      <p>
+        Uses GLFW and OpenGL 3.2 for windowing and rendering, Dear ImGui for docking and panels,
+        and an ImGui-based <code>TextEditor</code> configured with a dedicated Quartz language definition
+        and dark visual palette.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Technology</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Programming language</td><td>C++</td></tr>
+            <tr><td>Graphics API</td><td>OpenGL 3.2</td></tr>
+            <tr><td>Window and input management</td><td>GLFW</td></tr>
+            <tr><td>GUI framework</td><td>Dear ImGui</td></tr>
+            <tr><td>Text editor</td><td>ImGui-based TextEditor</td></tr>
+            <tr><td>Build system</td><td>CMake</td></tr>
+            <tr><td>Original Quartz compiler</td><td>Averest</td></tr>
+            <tr><td>Native simulation engine</td><td>Kiesel AIFS Simulator</td></tr>
+            <tr><td>Target operating system</td><td>macOS initially, with portability as a design objective</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="architecture">
+      <h2>3. Application Architecture</h2>
+      <p>
+        Modular desktop architecture separating UI, application state, workspace files, Quartz-to-AIFS
+        compilation, and native AIFS simulation.
+      </p>
+
+      <pre><code>                    KIESEL IDE
+                        |
+        +---------------+---------------+
+        |               |               |
+   Application      Workspace        User Interface
+      State         / File System         |
+        |               |          +-----+------+
+        |               |          |     |      |
+        |               |        Editor Toolbar Console
+        |               |          |
+        +---------------+----------+
+                        |
+                 Development Flow
+                        |
+                 Quartz Source (.qrz)
+                        |
+                 Averest Compiler
+                  -qrz2aifs
+                        |
+                 AIFS Representation
+                     (.aifs)
+                        |
+              Kiesel Native Simulator
+                        |
+                 Simulation Results
+                        |
+              Trace / State Inspection
+                        |
+                 Debugging Interface</code></pre>
+
+      <div class="grid-3" style="margin-top: 1.1rem;">
+        <div class="card">
+          <h3>Application &amp; State</h3>
+          <p>Manages the main window, ImGui docking, render loop, working directory, active file, workspace files, console/simulation state, and toolchain config.</p>
+        </div>
+        <div class="card">
+          <h3>Workspace &amp; Editor</h3>
+          <p>Handles opening, editing, saving, and refreshing project files, paired with a Quartz syntax-highlighted, dark-themed text editor.</p>
+        </div>
+        <div class="card">
+          <h3>Toolchain &amp; Simulator</h3>
+          <p>Discovers Averest (<code>AVEREST_PATH</code>, common paths, or <code>PATH</code>) to produce <code>.aifs</code> files, while the native Kiesel AIFS Simulator executes them.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="implemented">
+      <h2>4. Implemented Functionality &amp; F5 Workflow</h2>
+      <p>
+        Pressing <strong>F5</strong> runs the integrated compile-and-simulate pipeline from the current
+        saved source file through a freshly generated AIFS representation:
+      </p>
+
+      <div class="workflow" aria-label="Compile and Simulate Workflow">
+        <span class="step">1. Save Source</span>
+        <span class="arrow">→</span>
+        <span class="step">2. Compile Quartz (Averest)</span>
+        <span class="arrow">→</span>
+        <span class="step">3. Generate .aifs</span>
+        <span class="arrow">→</span>
+        <span class="step">4. Load AIFS</span>
+        <span class="arrow">→</span>
+        <span class="step">5. Run Native Simulation</span>
+        <span class="arrow">→</span>
+        <span class="step">6. Record Trace &amp; Logs</span>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>Desktop UI, Editor &amp; Averest</h3>
+          <ul>
+            <li>GLFW/OpenGL 3.2 + Dear ImGui docking with toolbar, workspace sidebar, Quartz editor, and console/debugging area</li>
+            <li>File loading, editing, saving, workspace refresh, Quartz syntax highlighting, and dark editor theme</li>
+            <li>Averest discovery via <code>AVEREST_PATH</code>, known paths, or system <code>PATH</code> and output/diagnostic capture</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Native AIFS Simulator &amp; Challenges</h3>
+          <ul>
+            <li>Loads and executes AIFS representations natively to produce state transitions, traces, results, and logs</li>
+            <li>Ongoing compatibility work for <code>&lt;abbrev&gt;</code> declarations, ordered abbreviations, binary constants, and debugger/compiler boundaries</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section id="debugging">
+      <h2>5. Simulation &amp; Debugging Design</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Execution Trace &amp; Time Travel</h3>
+          <p>Records simulation states as frames for replay and inspection via first, previous, next, and last frame controls plus a timeline slider.</p>
+        </div>
+        <div class="card">
+          <h3>Variable Inspector &amp; Console</h3>
+          <p>Displays per-frame variable values and inter-frame state changes alongside console clear/copy controls and separated compiler vs. simulator logs.</p>
+        </div>
+        <div class="card">
+          <h3>Future Debugging Tools</h3>
+          <p>Planned extensions include breakpoints, play/pause and speed controls, conditional inspection, event-state views, and macrostep inspection.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="compiler-rel">
+      <h2>6. Relationship with KieselCompiler</h2>
+      <p>
+        KieselIDE provides the graphical workflow and native AIFS simulation, while KieselCompiler
+        provides independent language frontends, semantic analysis, IRs, and compilation stages.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Aspect</th>
+              <th>KieselIDE</th>
+              <th>KieselCompiler</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Primary purpose</td><td>Graphical development environment</td><td>Independent compiler infrastructure</td></tr>
+            <tr><td>Main responsibility</td><td>Editing, project management, execution workflow, debugging</td><td>Parsing, semantic analysis, IR, compilation</td></tr>
+            <tr><td>User interface</td><td>Dear ImGui desktop application</td><td>Command-line interface initially</td></tr>
+            <tr><td>Quartz frontend</td><td>Currently relies on Averest for compilation</td><td>Independent Quartz lexer, parser, AST, and analysis</td></tr>
+            <tr><td>AIFS processing</td><td>Native simulation and inspection workflow</td><td>Independent AIFS frontend and analysis</td></tr>
+            <tr><td>Intermediate representation</td><td>Consumes AIFS for simulation</td><td>Develops compiler-oriented intermediate representations</td></tr>
+            <tr><td>Execution</td><td>Native AIFS simulator</td><td>Future runtime/backend integration</td></tr>
+            <tr><td>Integration</td><td>Provides the graphical interface</td><td>Provides independent language-processing services</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="roadmap">
+      <h2>7. Development Roadmap</h2>
+      <div class="roadmap-grid">
+        <div class="card">
+          <span class="phase-tag">Phase 1</span>
+          <h3>Core Desktop IDE</h3>
+          <span class="status active">Implemented foundation</span>
+          <p>GLFW/OpenGL app, ImGui docking, app state, workspace sidebar, Quartz editor, console, and file I/O.</p>
+        </div>
+        <div class="card">
+          <span class="phase-tag">Phase 2</span>
+          <h3>Toolchain Integration</h3>
+          <span class="status active">Core workflow established</span>
+          <p>Averest discovery, Quartz-to-AIFS compilation, output capture, AIFS handling, and F5 workflow.</p>
+        </div>
+        <div class="card">
+          <span class="phase-tag">Phase 3</span>
+          <h3>Native AIFS Simulator</h3>
+          <span class="status progress">Foundation + compatibility work</span>
+          <p>AIFS loading, execution, traces, logs, ordered abbreviations, binary constants, and broader AIFS testing.</p>
+        </div>
+        <div class="card">
+          <span class="phase-tag">Phase 4</span>
+          <h3>Integrated Debugger</h3>
+          <span class="status progress">Design &amp; integration</span>
+          <p>Frame navigation, timeline slider, variable inspector, state-change highlights, and console polish.</p>
+        </div>
+        <div class="card">
+          <span class="phase-tag">Phase 5</span>
+          <h3>AIFS Explorer</h3>
+          <span class="status">Planned</span>
+          <p>Hierarchical AIFS inspection, control/data flow, variables/events, and abbreviations.</p>
+        </div>
+        <div class="card">
+          <span class="phase-tag">Phase 6</span>
+          <h3>KieselCompiler Integration</h3>
+          <span class="status">Planned</span>
+          <p>Integrate independent Quartz frontend, diagnostics, and IRs across a clean library boundary.</p>
+        </div>
+        <div class="card">
+          <span class="phase-tag">Phase 7</span>
+          <h3>Advanced Development Tools</h3>
+          <span class="status">Future development</span>
+          <p>Breakpoints, play/pause controls, macrostep and dependency views, IR viewer, and richer project tools.</p>
+        </div>
+        <div class="card">
+          <span class="phase-tag">Phase 8</span>
+          <h3>Platform &amp; Ecosystem Expansion</h3>
+          <span class="status">Long-term objective</span>
+          <p>Cross-platform portability, build/toolchain config, extra backends, packaging, and Kiesel ecosystem.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div><strong>KieselIDE</strong> — Desktop IDE &amp; native AIFS simulation for Quartz.</div>
+    <div>C++ · OpenGL 3.2 · GLFW · Dear ImGui · CMake · Averest / KieselCompiler</div>
+  </footer>
+</body>
+</html>
