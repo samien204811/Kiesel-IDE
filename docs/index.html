@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>KieselIDE — A development environment for Quartz</title>
+  <title>Kiesel IDE — A development environment for Quartz</title>
   <meta name="description"
     content="KieselIDE is a native desktop IDE for writing, compiling, simulating and time-travel debugging Quartz programs.">
   <link rel="icon"
@@ -146,6 +146,14 @@
       transform: rotate(-16deg);
       display: block;
       box-shadow: 0 0 22px #E9A05066
+    }
+
+    .brand-icon {
+      width: 28px;
+      height: 28px;
+      display: block;
+      flex-shrink: 0;
+      border-radius: 7px;
     }
 
     nav a {
@@ -1343,9 +1351,16 @@
 <body>
   <header class="top">
     <div class="wrap in">
-      <a class="brand" href="#top"><i></i>KieselIDE</a>
-      <nav><a href="#see">Screens</a><a href="#workflow">Workflow</a><a href="#ecosystem">Architecture</a><a
-          href="#roadmap">Roadmap</a></nav>
+      <a class="brand" href="#top">
+        <canvas class="brand-icon" id="brand-icon" width="56" height="56" aria-hidden="true"></canvas>
+        KieselIDE
+      </a>
+      <nav aria-label="Primary">
+        <a href="#see">Screens</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#ecosystem">Architecture</a>
+        <a href="#roadmap">Roadmap</a>
+      </nav>
     </div>
   </header>
 
@@ -1794,7 +1809,11 @@
 
   <footer>
     <div class="wrap row">
-      <div><a class="brand" href="#top" style="margin-bottom:16px"><i></i>KieselIDE</a>
+      <div>
+        <a class="brand" href="#top" style="margin-bottom:16px">
+          <canvas class="brand-icon" data-brand-icon width="56" height="56" aria-hidden="true"></canvas>
+          KieselIDE
+        </a>
         <p>An independent software project exploring a modern development environment for Quartz and AIFS. It uses
           Averest as the Quartz-to-AIFS compiler for now and does not claim authorship of the Quartz language, the AIFS
           format or Averest.</p>
@@ -1928,6 +1947,181 @@
         steps.forEach(function (s) { s.classList.toggle('hit', s.getBoundingClientRect().top < h * .6) });
       }
       addEventListener('scroll', pf, { passive: true }); addEventListener('resize', pf); pf();
+    })();
+  </script>
+
+  <script>
+    (() => {
+      const canvases = Array.from(document.querySelectorAll("[data-brand-icon]"));
+      if (canvases.length === 0) {
+        const fallback = document.getElementById("brand-icon");
+        if (fallback) canvases.push(fallback);
+      }
+      if (canvases.length === 0) return;
+
+      const logicalSize = 28;
+
+      // Theme: "obsidian" (dark) or "paper" (light)
+      const theme = "obsidian";
+      const pal = theme === "obsidian"
+        ? {
+          bgTop: "#201d1b",
+          bgBot: "#131211",
+          rim: "rgba(255,255,255,0.14)",
+          ink: "#ece8e0",
+          amber: "#e58c47",
+          sheen: "rgba(255,245,224,0.35)"
+        }
+        : {
+          bgTop: "#f7f2e9",
+          bgBot: "#e7dfd2",
+          rim: "rgba(37,32,29,0.22)",
+          ink: "#25201d",
+          amber: "#d17333",
+          sheen: "rgba(255,247,230,0.45)"
+        };
+
+      function roundedRectPath(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.closePath();
+      }
+
+      function lemniscatePoints(which, samples, halfSpan, yScale, cx, cy) {
+        const pts = [];
+        const start = Math.PI * which;
+        for (let i = 0; i <= samples; i++) {
+          const t = start + (Math.PI * i) / samples;
+          const s = Math.sin(t);
+          const c = Math.cos(t);
+          const denom = 1 + s * s;
+          pts.push({
+            x: cx + (halfSpan * c) / denom,
+            y: cy + yScale * (halfSpan * s * c) / denom
+          });
+        }
+        return pts;
+      }
+
+      function drawStrand(ctx, pts, strokeStyle, lineWidth) {
+        ctx.save();
+        ctx.strokeStyle = strokeStyle;
+        ctx.lineWidth = lineWidth;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const pad = 1.5;
+      const badgeSize = logicalSize - pad * 2;
+      const radius = badgeSize * 0.28;
+      const cx = logicalSize * 0.5;
+      const cy = logicalSize * 0.5;
+      const halfSpan = logicalSize * 0.31;
+      const yScale = 1.25;
+      const width = logicalSize * 0.11;
+
+      const strandA = lemniscatePoints(0, 128, halfSpan, yScale, cx, cy);
+      const strandB = lemniscatePoints(1, 128, halfSpan, yScale, cx, cy);
+
+      const targets = canvases.map((canvas) => {
+        const ctx = canvas.getContext("2d");
+        let lastDpr = -1;
+
+        function syncResolution() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          if (dpr === lastDpr) return;
+          lastDpr = dpr;
+          canvas.width = Math.round(logicalSize * dpr);
+          canvas.height = Math.round(logicalSize * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+
+        return { canvas, ctx, syncResolution };
+      });
+
+      function renderToTarget({ ctx, syncResolution }, phase = 0.26) {
+        if (!ctx) return;
+        syncResolution();
+
+        const s = logicalSize;
+        ctx.clearRect(0, 0, s, s);
+
+        // 1. Badge clip & background
+        roundedRectPath(ctx, pad, pad, badgeSize, badgeSize, radius);
+        ctx.save();
+        ctx.clip();
+
+        const grad = ctx.createLinearGradient(0, pad, 0, s - pad);
+        grad.addColorStop(0, pal.bgTop);
+        grad.addColorStop(1, pal.bgBot);
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, s, s);
+
+        // 2. Subtle shadow
+        ctx.save();
+        ctx.translate(0.5, 1.0);
+        drawStrand(ctx, strandA, "rgba(0,0,0,0.35)", width);
+        drawStrand(ctx, strandB, "rgba(0,0,0,0.35)", width);
+        ctx.restore();
+
+        // 3. Strand A (under)
+        drawStrand(ctx, strandA, pal.ink, width);
+
+        // 4. Gap around crossing + Strand B (over)
+        drawStrand(ctx, strandB, pal.bgBot, width + 3.2);
+        drawStrand(ctx, strandB, pal.amber, width);
+
+        // 5. Diagonal sheen sweep
+        const sweepT = Math.min(1, Math.max(0, phase / 0.45));
+        const offset = (sweepT * 2 - 0.5) * s;
+        const sheenGrad = ctx.createLinearGradient(offset - 8, 0, offset + 8, s);
+        sheenGrad.addColorStop(0, "transparent");
+        sheenGrad.addColorStop(0.5, pal.sheen);
+        sheenGrad.addColorStop(1, "transparent");
+        ctx.fillStyle = sheenGrad;
+        ctx.fillRect(0, 0, s, s);
+
+        ctx.restore();
+
+        // 6. Subtle inner rim
+        roundedRectPath(ctx, pad + 0.5, pad + 0.5, badgeSize - 1, badgeSize - 1, Math.max(0, radius - 0.5));
+        ctx.strokeStyle = pal.rim;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      function renderAll(phase = 0.26) {
+        targets.forEach((t) => renderToTarget(t, phase));
+      }
+
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reducedMotion) {
+        renderAll(0.26);
+      } else {
+        const start = performance.now();
+        const periodMs = 6000;
+        let lastPhase = -1;
+
+        function loop(now) {
+          if (!document.hidden) {
+            const phase = ((now - start) % periodMs) / periodMs;
+            // Quantize to ~30fps to save battery while keeping the sheen smooth
+            const quantized = Math.round(phase * 180) / 180;
+            if (quantized !== lastPhase) {
+              lastPhase = quantized;
+              renderAll(quantized);
+            }
+          }
+          requestAnimationFrame(loop);
+        }
+
+        renderAll(0.26);
+        requestAnimationFrame(loop);
+      }
     })();
   </script>
 </body>
