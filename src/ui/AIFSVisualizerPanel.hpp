@@ -22,7 +22,7 @@ private:
     static constexpr float kPad = 16.0f;
 
     // Semantic colours. Everything else comes from the active ImGui theme.
-    static ImVec4 accent() { return {0.90f, 0.60f, 0.30f, 1.0f}; } // selection
+    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; } // selection (ImGui-style blue)
     static ImVec4 positive() { return {0.36f, 0.78f, 0.58f, 1.0f}; } // changed / high
     static ImVec4 signal() { return {0.45f, 0.68f, 0.95f, 1.0f}; } // integer series
 

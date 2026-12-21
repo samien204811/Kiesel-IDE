@@ -294,7 +294,7 @@ public:
             const float rowH = ImGui::GetTextLineHeightWithSpacing();
 
             const int total = (int) completionMatches.size();
-            const int maxVisible = 8;
+            constexpr int maxVisible = 8;
             const int shown = std::min(total, maxVisible);
             const int first = std::max(0, completionSelection - maxVisible + 1);
 
@@ -304,13 +304,13 @@ public:
             width += 16.0f;
 
             dl->AddRectFilled(pos,
-                              ImVec2(pos.x + width, pos.y + rowH * shown + 8.0f),
+                              ImVec2(pos.x + width, pos.y + shown * rowH + 8.0f),
                               IM_COL32(30, 32, 40, 250),
                               4.0f);
 
             for (int i = 0; i < shown; ++i) {
                 const int index = first + i;
-                const ImVec2 p(pos.x + 8.0f, pos.y + 4.0f + i * rowH);
+                const ImVec2 p(pos.x + 8.0f, pos.y + 4.0f + rowH * i);
 
                 if (index == completionSelection) {
                     dl->AddRectFilled(ImVec2(pos.x + 2.0f, p.y),

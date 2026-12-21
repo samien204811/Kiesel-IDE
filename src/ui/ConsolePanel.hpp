@@ -76,7 +76,7 @@ private:
     static constexpr float kPad = 16.0f;
     static constexpr float kTabHeight = 36.0f;
 
-    static ImVec4 accent() { return {0.90f, 0.60f, 0.30f, 1.0f}; } // selection
+    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; } // selection
     static ImVec4 positive() { return {0.36f, 0.78f, 0.58f, 1.0f}; } // changed
 
     static ImVec4 consoleLineColor(std::string_view line) {
@@ -123,10 +123,12 @@ private:
     static ImVec4 tint(const ImVec4 &c, float amount) {
         const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
         const float target = luma < 0.5f ? 1.0f : 0.0f;
-        return {c.x + (target - c.x) * amount,
-                      c.y + (target - c.y) * amount,
-                      c.z + (target - c.z) * amount,
-                      c.w};
+        return {
+            c.x + (target - c.x) * amount,
+            c.y + (target - c.y) * amount,
+            c.z + (target - c.z) * amount,
+            c.w
+        };
     }
 
     static ImVec4 surface() { return tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.020f); }
@@ -158,6 +160,8 @@ private:
     // ----------------------------------------------------
 
     static void renderTabBar(AppState &state) {
+        const float rowStartY = ImGui::GetCursorPosY();
+
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(14.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0.0f);
@@ -185,6 +189,37 @@ private:
 
         ImGui::PopStyleColor(4);
         ImGui::PopStyleVar(3);
+
+        // Right-aligned VS Code-style close/toggle button
+        constexpr float kCloseSize = 24.0f;
+        const float closeX = ImGui::GetWindowContentRegionMax().x - kPad - kCloseSize;
+        const float closeY = rowStartY + (kTabHeight - kCloseSize) * 0.5f;
+
+        ImGui::SameLine();
+        ImGui::SetCursorPos(ImVec2(std::max(ImGui::GetCursorPosX() + 8.0f, closeX), closeY));
+
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, textColor(0.08f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, textColor(0.14f));
+        ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.75f));
+
+
+        // FontAwesome chevron-down (\xef\x81\xb8) — fallback to "v" if your icon font omits it
+        if (ImGui::Button("\xef\x81\xb8##ToggleBottomPanel", ImVec2(kCloseSize, kCloseSize))) {
+            state.showBottomPanel = !state.showBottomPanel;
+        }
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Toggle Panel");
+        }
+
+        ImGui::PopStyleColor(4);
+        ImGui::PopStyleVar(3);
+
+        // Keep cursor below the full tab strip height so the hairline aligns cleanly
+        ImGui::SetCursorPosY(rowStartY + kTabHeight);
     }
 
     // ----------------------------------------------------

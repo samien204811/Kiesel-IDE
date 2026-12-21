@@ -6,16 +6,13 @@
 #include "SimulationController.hpp"
 #include "TextEditor.h"
 #include "imgui.h"
-#include "imgui_internal.h"
 
 #include <algorithm>
 #include <string>
 
-class ToolbarPanel
-{
+class ToolbarPanel {
 public:
-    static void render(AppState &state, TextEditor &editor)
-    {
+    static void render(AppState &state, TextEditor &editor) {
         const bool hasFile = !state.currentFile.empty();
         const std::string ext = hasFile ? state.currentFile.extension().string() : std::string();
         const bool isQuartz = (ext == ".qrz");
@@ -88,10 +85,10 @@ public:
             ImGui::SameLine(0.0f, kItemGap);
 
             const float padY = std::max(0.0f, (kControlHeight - ImGui::GetTextLineHeight()) * 0.5f);
-            const ImVec4 fieldBg(1.0f, 1.0f, 1.0f, 0.04f);
-            const ImVec4 fieldHover(1.0f, 1.0f, 1.0f, 0.07f);
-            const ImVec4 fieldActive(1.0f, 1.0f, 1.0f, 0.10f);
-            const ImVec4 fieldBorder(1.0f, 1.0f, 1.0f, 0.10f);
+            constexpr ImVec4 fieldBg(1.0f, 1.0f, 1.0f, 0.04f);
+            constexpr ImVec4 fieldHover(1.0f, 1.0f, 1.0f, 0.07f);
+            constexpr ImVec4 fieldActive(1.0f, 1.0f, 1.0f, 0.10f);
+            constexpr ImVec4 fieldBorder(1.0f, 1.0f, 1.0f, 0.10f);
 
             // Decrement steps
             ImGui::PushID("StepsMinus");
@@ -177,18 +174,20 @@ public:
         } else {
             ImGui::SameLine(0.0f, kItemGap);
             ImGui::SetCursorPosY(textY);
-            ImGui::TextDisabled(hasFile ? "Open a .qrz file to enable toolchain"
-                                        : "Open a Quartz file to begin");
+            ImGui::TextDisabled(hasFile
+                                    ? "Open a .qrz file to enable toolchain"
+                                    : "Open a Quartz file to begin");
         }
 
         // ------------------------------------------------
         // RIGHT: ACTIVE FILE
         // ------------------------------------------------
 
-        const std::string fileLabel = hasFile ? state.currentFile.filename().string()
-                                              : std::string("No active file");
+        const std::string fileLabel = hasFile
+                                          ? state.currentFile.filename().string()
+                                          : std::string("No active file");
         const char *fileIcon = "\xef\x85\x9b";
-        const float iconGap = 7.0f;
+        constexpr float iconGap = 7.0f;
         const float iconWidth = hasFile ? ImGui::CalcTextSize(fileIcon).x + iconGap : 0.0f;
         const float textWidth = iconWidth + ImGui::CalcTextSize(fileLabel.c_str()).x;
 
@@ -227,23 +226,21 @@ private:
     static constexpr float kRounding = 6.0f;
 
     // One restrained accent, used only for "this panel is on" markers
-    static ImVec4 accent() { return ImVec4(0.82f, 0.50f, 0.26f, 1.0f); }
+    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
 
-    static ImVec4 withAlpha(ImVec4 c, float a)
-    {
+    static ImVec4 withAlpha(ImVec4 c, float a) {
         c.w = a;
         return c;
     }
 
     // Push a colour toward white on dark themes and toward black on light ones
-    static ImVec4 tint(const ImVec4 &c, float amount)
-    {
+    static ImVec4 tint(const ImVec4 &c, float amount) {
         const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
         const float target = luma < 0.5f ? 1.0f : 0.0f;
-        return ImVec4(c.x + (target - c.x) * amount,
+        return {c.x + (target - c.x) * amount,
                       c.y + (target - c.y) * amount,
                       c.z + (target - c.z) * amount,
-                      c.w);
+                      c.w};
     }
 
     // ----------------------------------------------------
@@ -256,11 +253,10 @@ private:
                            bool active,
                            const char *tooltip,
                            Callback callback,
-                           bool disabled = false)
-    {
+                           bool disabled = false) {
         ImGui::PushID(id);
 
-        const ImVec2 size(kControlHeight, kControlHeight);
+        constexpr ImVec2 size(kControlHeight, kControlHeight);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const bool hovering = !disabled
                               && ImGui::IsMouseHoveringRect(pos,
@@ -270,8 +266,9 @@ private:
 
         // Active panels get a faint fill; everything else is invisible until hovered
         ImGui::PushStyleColor(ImGuiCol_Button,
-                              active ? ImVec4(1.0f, 1.0f, 1.0f, 0.09f)
-                                     : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+                              active
+                                  ? ImVec4(1.0f, 1.0f, 1.0f, 0.09f)
+                                  : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.08f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 1.0f, 1.0f, 0.13f));
         ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(text, (active || hovering) ? 1.0f : 0.68f));
@@ -318,8 +315,7 @@ private:
                              const ImVec4 &normal,
                              const ImVec4 &hovered,
                              const char *tooltip,
-                             Callback callback)
-    {
+                             Callback callback) {
         ImGui::PushID(label);
 
         const ImVec4 pressed(std::min(hovered.x * 1.12f, 1.0f),
@@ -355,12 +351,11 @@ private:
     // TOOLBAR SEPARATOR
     // ----------------------------------------------------
 
-    static void separator()
-    {
+    static void separator() {
         ImDrawList *drawList = ImGui::GetWindowDrawList();
 
         const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const float height = kControlHeight;
+        constexpr float height = kControlHeight;
 
         const float x = std::floor(pos.x + 5.0f) + 0.5f; // pixel-aligned hairline
         const float y1 = pos.y + 7.0f;
@@ -380,8 +375,7 @@ private:
     // SAVE
     // ----------------------------------------------------
 
-    static void saveFile(AppState &state, TextEditor &editor)
-    {
+    static void saveFile(AppState &state, TextEditor &editor) {
         if (state.currentFile.empty()) {
             state.appendLog("[Error] No file selected.\n");
             return;
@@ -397,18 +391,18 @@ private:
         }
 
         // Refresh editor with formatted contents
-        editor.SetText(contents.c_str());
+        editor.SetText(contents);
 
         state.workspaceFiles = FileManager::listFiles(state.workDir);
 
         state.appendLog("[Saved] " + state.currentFile.filename().string() + " (formatted)\n");
     }
+
     // ----------------------------------------------------
     // COMPILE
     // ----------------------------------------------------
 
-    static void compile(AppState &state, TextEditor &editor)
-    {
+    static void compile(AppState &state, TextEditor &editor) {
         saveFile(state, editor);
 
         auto res = state.toolchain.compileToAifs(state.currentFile, state.workDir);
@@ -423,8 +417,7 @@ private:
     // EXPORT CFG
     // ----------------------------------------------------
 
-    static void exportCFG(AppState &state, TextEditor &editor)
-    {
+    static void exportCFG(AppState &state, TextEditor &editor) {
         saveFile(state, editor);
 
         auto res = state.toolchain.exportCfg(state.currentFile, state.workDir);
@@ -438,8 +431,7 @@ private:
     // EXPORT DPN
     // ----------------------------------------------------
 
-    static void exportDPN(AppState &state, TextEditor &editor)
-    {
+    static void exportDPN(AppState &state, TextEditor &editor) {
         saveFile(state, editor);
 
         auto res = state.toolchain.exportDpn(state.currentFile, state.workDir);
