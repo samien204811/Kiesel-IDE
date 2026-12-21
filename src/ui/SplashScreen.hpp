@@ -51,47 +51,65 @@ namespace SplashScreen {
 #if defined(__APPLE__)
             std::thread([]() {
                 constexpr double kSampleRate = 44100.0;
-                constexpr double kDuration = 2.6;
-                const size_t totalFrames = static_cast<size_t>(kSampleRate * kDuration);
-
-                struct Note {
-                    double start;
-                    double dur;
-                    double freq;
-                    double amp;
-                    bool shimmer;
-                };
-
-                // Shimmering Dmaj9 / B-minor-ish tech chime timed to the lock-in & sweep
-                const Note notes[] = {
-                    {0.05, 1.35, 293.66, 0.08, true}, // D4 pad
-                    {0.40, 1.15, 440.00, 0.06, true}, // A4 pad
-                    {1.25, 0.90, 587.33, 0.14, false}, // D5 lock-in ping
-                    {1.32, 0.95, 739.99, 0.10, false}, // F#5
-                    {1.40, 1.05, 880.00, 0.09, false}, // A5
-                    {2.08, 0.50, 1174.66, 0.07, true}, // D6 sweep sparkle
-                };
-
-                std::vector<float> samples(totalFrames, 0.0f);
+                constexpr double kDuration = 3.5;
                 constexpr double kTwoPi = 6.28318530717958647692;
+                const size_t totalFrames = static_cast<size_t>(kSampleRate * kDuration);
+                std::vector<float> samples(totalFrames, 0.0f);
 
-                for (const auto &n: notes) {
-                    const size_t i0 = static_cast<size_t>(n.start * kSampleRate);
-                    const size_t i1 = std::min(totalFrames,
-                                               static_cast<size_t>((n.start + n.dur) * kSampleRate));
+                // Adds one voice; phase starts at zero so there are no clicks
+                const auto voice = [&](double start, double dur, double freq, double amp,
+                                       double attack, double decay) {
+                    const size_t i0 = static_cast<size_t>(start * kSampleRate);
+                    const size_t i1 = std::min(totalFrames, static_cast<size_t>((start + dur) * kSampleRate));
                     for (size_t i = i0; i < i1; ++i) {
-                        const double t = static_cast<double>(i - i0) / kSampleRate;
-                        const double env = std::min(1.0, t / 0.025) *
-                                           std::exp(-t * (n.shimmer ? 2.2 : 4.2));
-                        double v = std::sin(kTwoPi * n.freq * t);
-                        if (n.shimmer) {
-                            v += 0.35 * std::sin(kTwoPi * (n.freq * 2.0) * t);
-                        } else {
-                            v += 0.20 * std::sin(kTwoPi * (n.freq * 3.0) * t) * std::exp(-t * 9.0);
-                        }
-                        samples[i] += static_cast<float>(v * n.amp * env);
+                        const double t = (i - i0) / kSampleRate;
+                        const double env = std::min(1.0, t / attack) * std::exp(-t * decay)
+                                           * std::min(1.0, (dur - t) / 0.05);
+                        samples[i] += static_cast<float>(amp * env * std::sin(kTwoPi * freq * t));
                     }
-                }
+                };
+
+                // Glassy "quartz" bell: the upper partials die faster than the body
+                const auto bell = [&](double start, double freq, double amp, double decay) {
+                    const double dur = std::min(2.0, kDuration - start);
+                    voice(start, dur, freq, amp, 0.006, decay);
+                    voice(start, dur, freq * 2.0, amp * 0.30, 0.004, decay * 2.0);
+                    voice(start, dur, freq * 2.76, amp * 0.18, 0.002, decay * 4.0);
+                    voice(start, dur, freq * 1.003, amp * 0.45, 0.010, decay); // shimmer
+                };
+
+                // Swell while the ribbon traces
+                voice(0.05, 1.30, 146.83, 0.07, 0.90, 0.3); // D3
+                voice(0.30, 1.05, 220.00, 0.05, 0.75, 0.3); // A3
+
+                // The hook: short, short, LONG
+                bell(0.77, 440.00, 0.10, 6.0); // A4
+                bell(1.01, 587.33, 0.12, 6.0); // D5
+                bell(1.25, 880.00, 0.17, 1.9); // A5, lands on the lock-in
+
+                // Impact and warm chord under the long note
+                voice(1.25, 0.80, 73.42, 0.22, 0.008, 5.0); // D2 thump
+                voice(1.25, 2.20, 293.66, 0.06, 0.03, 1.2); // D4
+                voice(1.25, 2.20, 369.99, 0.05, 0.03, 1.2); // F#4
+                voice(1.25, 2.20, 659.25, 0.03, 0.03, 1.2); // E5
+
+                // Answer on the light sweep
+                bell(2.08, 1174.66, 0.07, 3.0); // D6
+                bell(2.20, 1318.51, 0.05, 3.0); // E6
+                bell(2.32, 1479.98, 0.045, 2.4); // F#6
+
+                // Echo for space
+                const size_t delay = static_cast<size_t>(0.19 * kSampleRate);
+                for (size_t i = delay; i < totalFrames; ++i)
+                    samples[i] += samples[i - delay] * 0.22f;
+
+                // Normalise, then fade the tail
+                float peak = 0.0f;
+                for (float v: samples) peak = std::max(peak, std::fabs(v));
+                const float gain = peak > 0.0f ? 0.6f / peak : 0.0f;
+                const size_t fade = static_cast<size_t>(0.4 * kSampleRate);
+                for (size_t i = 0; i < totalFrames; ++i)
+                    samples[i] *= gain * std::min(1.0f, static_cast<float>(totalFrames - i) / fade);
 
                 AudioStreamBasicDescription fmt{};
                 fmt.mSampleRate = kSampleRate;
@@ -107,32 +125,25 @@ namespace SplashScreen {
                     const float *data;
                     size_t totalFrames;
                     size_t cursor;
-                    bool done;
-                } ctx{samples.data(), totalFrames, 0, false};
+                    std::atomic<bool> done;
+                } ctx{samples.data(), totalFrames, 0, {false}};
 
                 AudioQueueRef queue = nullptr;
                 auto cb = [](void *inUserData, AudioQueueRef inAQ, AudioQueueBufferRef inBuffer) {
                     auto *c = static_cast<QueueCtx *>(inUserData);
                     const size_t cap = inBuffer->mAudioDataBytesCapacity / sizeof(float);
-                    const size_t rem = c->totalFrames - c->cursor;
-                    const size_t n = std::min(cap, rem);
+                    const size_t n = std::min(cap, c->totalFrames - c->cursor);
                     auto *out = static_cast<float *>(inBuffer->mAudioData);
 
-                    if (n > 0) {
-                        std::memcpy(out, c->data + c->cursor, n * sizeof(float));
-                        c->cursor += n;
+                    if (n == 0) {
+                        if (!c->done.exchange(true))
+                            AudioQueueStop(inAQ, false);
+                        return;
                     }
-                    if (n < cap) {
-                        std::memset(out + n, 0, (cap - n) * sizeof(float));
-                    }
-                    inBuffer->mAudioDataByteSize = static_cast<UInt32>(cap * sizeof(float));
-
-                    if (c->cursor >= c->totalFrames && !c->done) {
-                        c->done = true;
-                        AudioQueueStop(inAQ, false);
-                    } else if (!c->done) {
-                        AudioQueueEnqueueBuffer(inAQ, inBuffer, 0, nullptr);
-                    }
+                    std::memcpy(out, c->data + c->cursor, n * sizeof(float));
+                    c->cursor += n;
+                    inBuffer->mAudioDataByteSize = static_cast<UInt32>(n * sizeof(float));
+                    AudioQueueEnqueueBuffer(inAQ, inBuffer, 0, nullptr);
                 };
 
                 if (AudioQueueNewOutput(&fmt, cb, &ctx, nullptr, nullptr, 0, &queue) != noErr)
@@ -141,18 +152,15 @@ namespace SplashScreen {
                 constexpr UInt32 kBufFrames = 2048;
                 AudioQueueBufferRef bufs[3]{};
                 for (int i = 0; i < 3; ++i) {
-                    if (AudioQueueAllocateBuffer(queue, kBufFrames * sizeof(float), &bufs[i]) == noErr) {
+                    if (AudioQueueAllocateBuffer(queue, kBufFrames * sizeof(float), &bufs[i]) == noErr)
                         cb(&ctx, queue, bufs[i]);
-                    }
                 }
 
-                AudioQueueStart(queue, nullptr);
-
-                while (!ctx.done) {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                if (AudioQueueStart(queue, nullptr) == noErr) {
+                    while (!ctx.done)
+                        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                    std::this_thread::sleep_for(std::chrono::milliseconds(250));
                 }
-                std::this_thread::sleep_for(std::chrono::milliseconds(250));
-
                 AudioQueueDispose(queue, true);
             }).detach();
 #endif
@@ -169,12 +177,11 @@ namespace SplashScreen {
             audio::playBootJingle();
             return true;
         }();
-        (void)jingleStarted;
+        (void) jingleStarted;
         constexpr float duration = 3.6f;
         const auto t = static_cast<float>(ImGui::GetTime() - startTime);
         const float out = ImClamp((duration - t) / 0.35f, 0.0f, 1.0f);
         const ImVec2 display = ImGui::GetIO().DisplaySize;
-
 
 
         ImGui::SetNextWindowPos(ImVec2(0, 0));

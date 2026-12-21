@@ -528,7 +528,7 @@ int main() {
 
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 
-    GLFWwindow *window = glfwCreateWindow(1360, 860, "Kiesel IDE - Quartz", nullptr, nullptr);
+    GLFWwindow *window = glfwCreateWindow(1360, 860, "Kiesel IDE", nullptr, nullptr);
 
     if (!window) {
         glfwTerminate();
@@ -688,7 +688,7 @@ int main() {
             "Select a .qrz file or create a new one.\n";
 
     state.activityLog =
-            "KieselIDE ready\n"
+            "Kiesel IDE ready\n"
             "Quartz / Averest toolchain initialized\n";
 
     // --------------------------------------------------------
