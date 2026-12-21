@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -250,7 +249,7 @@ public:
     }
 
 private:
-    static ImVec4 accent() { return ImVec4(0.26f, 0.59f, 0.98f, 1.0f); }
+    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
 
     static bool iconBtn(const char *label, bool active, const char *tooltip, float width) {
         ImGui::PushStyleColor(ImGuiCol_Button,

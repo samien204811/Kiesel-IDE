@@ -4,6 +4,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "ui/ToolbarPanel.hpp"
+#include "ui/SplashScreen.hpp"
 
 #include "AIFSLanguage.hpp"
 #include "AppIcon.hpp"
@@ -765,6 +766,9 @@ int main() {
     // MAIN EVENT LOOP
     // --------------------------------------------------------
 
+    // SPLASHSCREEN
+    bool splashActive = true;
+
     while (!glfwWindowShouldClose(window)) {
         handleSaveShortcut(state, editor);
         glfwPollEvents();
@@ -789,6 +793,23 @@ int main() {
         ImGui_ImplGlfw_NewFrame();
 
         ImGui::NewFrame();
+        if (splashActive) {
+            splashActive = SplashScreen::render(uiFont);
+
+            ImGui::Render();
+
+            int displayWidth, displayHeight;
+            glfwGetFramebufferSize(window, &displayWidth, &displayHeight);
+
+            glViewport(0, 0, displayWidth, displayHeight);
+            glClearColor(0.055f, 0.065f, 0.085f, 1.0f);
+            glClear(GL_COLOR_BUFFER_BIT);
+
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+
+            glfwSwapBuffers(window);
+            continue;
+        }
 
         ImGui::SetNextWindowPos(ImVec2(0, 0));
 

@@ -1,0 +1,285 @@
+#pragma once
+
+#include "AppIcon.hpp" // your logo header
+#include "imgui.h"
+#include "imgui_internal.h"
+
+#include <cfloat>
+#include <cmath>
+
+#if defined(__APPLE__)
+#include <AudioToolbox/AudioToolbox.h>
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <thread>
+#include <vector>
+#endif
+
+namespace SplashScreen {
+    namespace detail {
+        inline float ease(float t, float start, float length) {
+            const float x = 1.0f - ImClamp((t - start) / length, 0.0f, 1.0f);
+            return 1.0f - x * x * x;
+        }
+
+        inline ImU32 rgba(int r, int g, int b, float a) {
+            return IM_COL32(r, g, b, static_cast<int>(255.0f * ImClamp(a, 0.0f, 1.0f)));
+        }
+
+        // Centred, spaced text with an optional light sweep
+        inline void tracked(ImDrawList *draw, ImFont *font, float size, ImVec2 pos, float spacing,
+                            const char *text, int r, int g, int b, float a, float sweepX) {
+            float width = -spacing;
+            for (const char *c = text; *c; ++c)
+                width += font->CalcTextSizeA(size, FLT_MAX, 0.0f, c, c + 1).x + spacing;
+            float x = pos.x - width * 0.5f;
+            for (const char *c = text; *c; ++c) {
+                const float w = font->CalcTextSizeA(size, FLT_MAX, 0.0f, c, c + 1).x;
+                const float d = (x + w * 0.5f - sweepX) / (size * 0.9f);
+                const float shine = std::exp(-d * d);
+                draw->AddText(font, size, ImVec2(x, pos.y),
+                              rgba(r + int((255 - r) * shine), g + int((255 - g) * shine),
+                                   b + int((255 - b) * shine), a), c, c + 1);
+                x += w + spacing;
+            }
+        }
+    }
+
+    namespace audio {
+        inline void playBootJingle() {
+#if defined(__APPLE__)
+            std::thread([]() {
+                constexpr double kSampleRate = 44100.0;
+                constexpr double kDuration = 2.6;
+                const size_t totalFrames = static_cast<size_t>(kSampleRate * kDuration);
+
+                struct Note {
+                    double start;
+                    double dur;
+                    double freq;
+                    double amp;
+                    bool shimmer;
+                };
+
+                // Shimmering Dmaj9 / B-minor-ish tech chime timed to the lock-in & sweep
+                const Note notes[] = {
+                    {0.05, 1.35, 293.66, 0.08, true}, // D4 pad
+                    {0.40, 1.15, 440.00, 0.06, true}, // A4 pad
+                    {1.25, 0.90, 587.33, 0.14, false}, // D5 lock-in ping
+                    {1.32, 0.95, 739.99, 0.10, false}, // F#5
+                    {1.40, 1.05, 880.00, 0.09, false}, // A5
+                    {2.08, 0.50, 1174.66, 0.07, true}, // D6 sweep sparkle
+                };
+
+                std::vector<float> samples(totalFrames, 0.0f);
+                constexpr double kTwoPi = 6.28318530717958647692;
+
+                for (const auto &n: notes) {
+                    const size_t i0 = static_cast<size_t>(n.start * kSampleRate);
+                    const size_t i1 = std::min(totalFrames,
+                                               static_cast<size_t>((n.start + n.dur) * kSampleRate));
+                    for (size_t i = i0; i < i1; ++i) {
+                        const double t = static_cast<double>(i - i0) / kSampleRate;
+                        const double env = std::min(1.0, t / 0.025) *
+                                           std::exp(-t * (n.shimmer ? 2.2 : 4.2));
+                        double v = std::sin(kTwoPi * n.freq * t);
+                        if (n.shimmer) {
+                            v += 0.35 * std::sin(kTwoPi * (n.freq * 2.0) * t);
+                        } else {
+                            v += 0.20 * std::sin(kTwoPi * (n.freq * 3.0) * t) * std::exp(-t * 9.0);
+                        }
+                        samples[i] += static_cast<float>(v * n.amp * env);
+                    }
+                }
+
+                AudioStreamBasicDescription fmt{};
+                fmt.mSampleRate = kSampleRate;
+                fmt.mFormatID = kAudioFormatLinearPCM;
+                fmt.mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked;
+                fmt.mFramesPerPacket = 1;
+                fmt.mChannelsPerFrame = 1;
+                fmt.mBitsPerChannel = 32;
+                fmt.mBytesPerFrame = sizeof(float);
+                fmt.mBytesPerPacket = sizeof(float);
+
+                struct QueueCtx {
+                    const float *data;
+                    size_t totalFrames;
+                    size_t cursor;
+                    bool done;
+                } ctx{samples.data(), totalFrames, 0, false};
+
+                AudioQueueRef queue = nullptr;
+                auto cb = [](void *inUserData, AudioQueueRef inAQ, AudioQueueBufferRef inBuffer) {
+                    auto *c = static_cast<QueueCtx *>(inUserData);
+                    const size_t cap = inBuffer->mAudioDataBytesCapacity / sizeof(float);
+                    const size_t rem = c->totalFrames - c->cursor;
+                    const size_t n = std::min(cap, rem);
+                    auto *out = static_cast<float *>(inBuffer->mAudioData);
+
+                    if (n > 0) {
+                        std::memcpy(out, c->data + c->cursor, n * sizeof(float));
+                        c->cursor += n;
+                    }
+                    if (n < cap) {
+                        std::memset(out + n, 0, (cap - n) * sizeof(float));
+                    }
+                    inBuffer->mAudioDataByteSize = static_cast<UInt32>(cap * sizeof(float));
+
+                    if (c->cursor >= c->totalFrames && !c->done) {
+                        c->done = true;
+                        AudioQueueStop(inAQ, false);
+                    } else if (!c->done) {
+                        AudioQueueEnqueueBuffer(inAQ, inBuffer, 0, nullptr);
+                    }
+                };
+
+                if (AudioQueueNewOutput(&fmt, cb, &ctx, nullptr, nullptr, 0, &queue) != noErr)
+                    return;
+
+                constexpr UInt32 kBufFrames = 2048;
+                AudioQueueBufferRef bufs[3]{};
+                for (int i = 0; i < 3; ++i) {
+                    if (AudioQueueAllocateBuffer(queue, kBufFrames * sizeof(float), &bufs[i]) == noErr) {
+                        cb(&ctx, queue, bufs[i]);
+                    }
+                }
+
+                AudioQueueStart(queue, nullptr);
+
+                while (!ctx.done) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+
+                AudioQueueDispose(queue, true);
+            }).detach();
+#endif
+        }
+    }
+
+    // Pass a font loaded at a large size (about 64 px) for crisp lettering
+    inline bool render(ImFont *font) {
+        using detail::ease;
+        using detail::rgba;
+
+        static const double startTime = ImGui::GetTime();
+        static const bool jingleStarted = []() {
+            audio::playBootJingle();
+            return true;
+        }();
+        (void)jingleStarted;
+        constexpr float duration = 3.6f;
+        const auto t = static_cast<float>(ImGui::GetTime() - startTime);
+        const float out = ImClamp((duration - t) / 0.35f, 0.0f, 1.0f);
+        const ImVec2 display = ImGui::GetIO().DisplaySize;
+
+
+
+        ImGui::SetNextWindowPos(ImVec2(0, 0));
+        ImGui::SetNextWindowSize(display);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(4, 7, 22, 255));
+        ImGui::Begin("KieselSplash", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNavFocus);
+
+        ImDrawList *draw = ImGui::GetWindowDrawList();
+        const float s = ImClamp(ImMin(display.x / 720.0f, display.y / 520.0f), 0.6f, 1.6f);
+        const float cx = display.x * 0.5f;
+        const float cy = display.y * 0.5f;
+        const ImVec2 core(cx, cy - 75.0f * s);
+
+        draw->AddRectFilledMultiColor(ImVec2(0, 0), display,
+                                      IM_COL32(4, 7, 22, 255), IM_COL32(8, 16, 48, 255),
+                                      IM_COL32(14, 28, 82, 255), IM_COL32(4, 7, 22, 255));
+
+        // Breathing royal-blue glow
+        const float glow = ease(t, 0.0f, 1.4f) * out * (1.0f + 0.08f * std::sin(t * 3.0f));
+        for (int i = 30; i > 0; --i)
+            draw->AddCircleFilled(core, 8.0f * i * s, rgba(65, 105, 225, 0.014f * glow), 64);
+
+        // Shards spiral inwards and vanish into the crystal
+        for (int i = 0; i < 90; ++i) {
+            const float seed = std::fmod(i * 0.618034f, 1.0f);
+            const float k = ease(t, seed * 0.5f, 1.2f);
+            const float radius = (60.0f + (1.0f - k) * (260.0f + 260.0f * seed)) * s;
+            const float angle = i * 2.39996f + k * 2.2f;
+            const ImVec2 p(core.x + std::cos(angle) * radius, core.y + std::sin(angle) * radius);
+            const ImVec2 tail(core.x + std::cos(angle - 0.09f) * (radius + 14.0f * s * (1.0f - k)),
+                              core.y + std::sin(angle - 0.09f) * (radius + 14.0f * s * (1.0f - k)));
+            const float a = (1.0f - k * k) * ImClamp(t * 3.0f, 0.0f, 1.0f) * out;
+            draw->AddLine(tail, p, rgba(120, 165, 255, a), 1.5f * s);
+        }
+
+        // Shockwave when the crystal locks together
+        const float wave = ease(t, 1.25f, 0.9f);
+        if (t > 1.25f)
+            draw->AddCircle(core, (50.0f + 280.0f * wave) * s,
+                            rgba(130, 175, 255, (1.0f - wave) * out), 96, 2.0f * s);
+
+        // Your infinity ribbon traces itself
+        constexpr int kN = 256;
+        constexpr float kSpan = 0.64f;
+        static const auto strandA = ::detail::buildStrand(0, kN, kSpan, 1.35f);
+        static const auto strandB = ::detail::buildStrand(1, kN, kSpan, 1.35f);
+
+        const float unit = 170.0f * s;
+        const int drawn = static_cast<int>(ease(t, 0.35f, 1.3f) * 2 * kN);
+        const float sweep = -0.9f + (t - 1.7f) * 1.5f;
+
+        const auto ribbon = [&](int which, bool halo) {
+            const auto &pts = which == 0 ? strandA : strandB;
+            const int n = ImClamp(drawn - which * kN, 0, kN);
+            for (int i = 0; i < n; ++i) {
+                const auto &q = pts[static_cast<size_t>(i)];
+                if (halo && std::fabs(q.x) > 0.2f * kSpan)
+                    continue;
+                const ImVec2 p(core.x + q.x * unit, core.y + q.y * unit);
+                const float w = ::detail::ribbonWidth(q.x, kSpan, 0.040f, 0.078f) * unit;
+                if (halo) {
+                    draw->AddCircleFilled(p, w + 0.028f * unit, rgba(14, 26, 74, out), 20);
+                    continue;
+                }
+                const float T = 0.5f * which + 0.5f * i / kN;
+                const float k = 0.5f + 0.5f * std::sin(6.2831853f * T);
+                const float d = (q.x - sweep) / 0.13f;
+                const float shine = std::exp(-d * d) * 0.8f;
+                const auto mix = [&](float a, float b) {
+                    const float c = a + (b - a) * k;
+                    return static_cast<int>(c + (255.0f - c) * shine);
+                };
+                draw->AddCircleFilled(p, w, rgba(mix(65, 158), mix(105, 199), mix(225, 255), out), 20);
+            }
+        };
+        ribbon(0, false);
+        ribbon(1, true);
+        ribbon(1, false);
+
+        ImFont *face = font ? font : ImGui::GetFont();
+        const float a = ease(t, 1.35f, 0.7f);
+        const float textSweep = cx + (t - 2.1f) * 420.0f * s;
+        detail::tracked(draw, face, 58.0f * s, ImVec2(cx, cy + (28.0f + (1 - a) * 14.0f) * s),
+                        (14.0f + (1 - a) * 18.0f) * s, "KIESEL", 190, 210, 255, a * out, textSweep);
+        detail::tracked(draw, ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(cx, cy + 104.0f * s),
+                        3.0f * s, "QUARTZ DEVELOPMENT ENVIRONMENT", 100, 140, 240,
+                        ease(t, 1.7f, 0.7f) * out, -10000.0f);
+
+        const float progress = ImClamp(t / (duration - 0.35f), 0.0f, 1.0f);
+        const float half = 110.0f * s, y = cy + 152.0f * s;
+        const ImVec2 head(cx - half + 2.0f * half * progress, y);
+        draw->AddLine(ImVec2(cx - half, y), ImVec2(cx + half, y), rgba(65, 105, 225, 0.22f * out), 2.0f);
+        draw->AddLine(ImVec2(cx - half, y), head, rgba(65, 105, 225, out), 2.0f);
+        for (int i = 4; i > 0; --i)
+            draw->AddCircleFilled(head, i * 2.0f * s, rgba(150, 190, 255, 0.18f * out));
+
+        ImGui::End();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar(3);
+
+        return t < duration;
+    }
+}
