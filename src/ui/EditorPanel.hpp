@@ -4,6 +4,7 @@
 #include "FileManager.hpp"
 #include "TextEditor.h"
 #include "imgui.h"
+#include "FindReplaceOverlay.hpp"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -12,15 +13,15 @@
 #include <string>
 #include <vector>
 
-class EditorPanel
-{
+class EditorPanel {
 public:
     static void render(const AppState &state,
                        TextEditor &editor,
                        GLFWwindow *window,
                        float height,
-                       ImFont *editorFont)
-    {
+                       ImFont *editorFont) {
+        static FindReplaceOverlay::State findReplaceState;
+
         constexpr float statusBarHeight = 27.0f;
         height = std::max(height, statusBarHeight + 48.0f);
 
@@ -31,8 +32,9 @@ public:
 
         const bool hasFile = !state.currentFile.empty();
 
-        const std::string filename = hasFile ? state.currentFile.filename().string()
-                                             : "No file open";
+        const std::string filename = hasFile
+                                         ? state.currentFile.filename().string()
+                                         : "No file open";
         // // =================================================
         // // EDITOR HEADER
         // // =================================================
@@ -145,10 +147,10 @@ public:
                 completionLanguage = language.mName;
                 completionWords.clear();
 
-                for (const auto &keyword : language.mKeywords)
+                for (const auto &keyword: language.mKeywords)
                     completionWords.push_back(keyword);
 
-                for (const auto &identifier : language.mIdentifiers)
+                for (const auto &identifier: language.mIdentifiers)
                     completionWords.push_back(identifier.first);
 
                 std::sort(completionWords.begin(), completionWords.end());
@@ -177,6 +179,9 @@ public:
 
         if (interceptCompletionKey)
             editor.SetHandleKeyboardInputs(false);
+
+        FindReplaceOverlay::handleShortcuts(findReplaceState, editor);
+        FindReplaceOverlay::render(findReplaceState, editor);
 
         editor.Render("KieselEditor");
 
@@ -263,7 +268,7 @@ public:
                 completionPrefix = prefix;
                 completionMatches.clear();
 
-                for (const auto &word : completionWords) {
+                for (const auto &word: completionWords) {
                     // word.size() > prefix.size() skips the exact word already typed
                     if (word.size() > prefix.size() && word.compare(0, prefix.size(), prefix) == 0)
                         completionMatches.push_back(word);
@@ -299,7 +304,7 @@ public:
             const int first = std::max(0, completionSelection - maxVisible + 1);
 
             float width = 0.0f;
-            for (const auto &m : completionMatches)
+            for (const auto &m: completionMatches)
                 width = std::max(width, ImGui::CalcTextSize(m.c_str()).x);
             width += 16.0f;
 
@@ -441,8 +446,7 @@ private:
     // SAVE
     // =====================================================
 
-    static void saveFile(const AppState &state, TextEditor &editor)
-    {
+    static void saveFile(const AppState &state, TextEditor &editor) {
         if (state.currentFile.empty())
             return;
 
@@ -453,8 +457,7 @@ private:
     // CLIPBOARD
     // =====================================================
 
-    static void pasteFromClipboard(TextEditor &editor, GLFWwindow *window)
-    {
+    static void pasteFromClipboard(TextEditor &editor, GLFWwindow *window) {
         if (!window)
             return;
 
