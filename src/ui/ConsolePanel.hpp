@@ -7,9 +7,7 @@
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
-#include <cstring>
 #include <string_view>
-#include <cstdio>
 #include <string>
 
 class ConsolePanel {
@@ -78,8 +76,8 @@ private:
     static constexpr float kPad = 16.0f;
     static constexpr float kTabHeight = 36.0f;
 
-    static ImVec4 accent() { return ImVec4(0.90f, 0.60f, 0.30f, 1.0f); } // selection
-    static ImVec4 positive() { return ImVec4(0.36f, 0.78f, 0.58f, 1.0f); } // changed
+    static ImVec4 accent() { return {0.90f, 0.60f, 0.30f, 1.0f}; } // selection
+    static ImVec4 positive() { return {0.36f, 0.78f, 0.58f, 1.0f}; } // changed
 
     static ImVec4 consoleLineColor(std::string_view line) {
         if (line.find("error") != std::string_view::npos ||
@@ -88,13 +86,13 @@ private:
             line.find("failed") != std::string_view::npos ||
             line.find("Failed") != std::string_view::npos ||
             line.find("FAILED") != std::string_view::npos) {
-            return ImVec4(0.95f, 0.38f, 0.38f, 1.0f);
+            return {0.95f, 0.38f, 0.38f, 1.0f};
         }
 
         if (line.find("warning") != std::string_view::npos ||
             line.find("Warning") != std::string_view::npos ||
             line.find("WARNING") != std::string_view::npos) {
-            return ImVec4(0.95f, 0.72f, 0.35f, 1.0f);
+            return {0.95f, 0.72f, 0.35f, 1.0f};
         }
 
         if (line.find("success") != std::string_view::npos ||
@@ -125,10 +123,10 @@ private:
     static ImVec4 tint(const ImVec4 &c, float amount) {
         const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
         const float target = luma < 0.5f ? 1.0f : 0.0f;
-        return ImVec4(c.x + (target - c.x) * amount,
+        return {c.x + (target - c.x) * amount,
                       c.y + (target - c.y) * amount,
                       c.z + (target - c.z) * amount,
-                      c.w);
+                      c.w};
     }
 
     static ImVec4 surface() { return tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.020f); }
@@ -560,8 +558,7 @@ private:
             const std::string_view line =
                     log.substr(position, end - position);
 
-            if (filter.empty() ||
-                line.find(filter) != std::string_view::npos) {
+            if (line.find(filter) != std::string_view::npos) {
                 displayBuffer.append(line.data(), line.size());
                 displayBuffer.push_back('\n');
             }

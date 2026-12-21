@@ -11,15 +11,13 @@
 #include <filesystem>
 #include <string>
 
-class WorkspacePanel
-{
+class WorkspacePanel {
 private:
     // ----------------------------------------------------
     // GLYPHS & FILE STYLING
     // ----------------------------------------------------
 
-    static const char *fileIcon(const std::filesystem::path &path)
-    {
+    static const char *fileIcon(const std::filesystem::path &path) {
         const std::string ext = path.extension().string();
 
         if (ext == ".qrz" || ext == ".cpp" || ext == ".hpp" || ext == ".h")
@@ -35,33 +33,32 @@ private:
     }
 
     static const char *folderIcon() { return "\xef\x81\xbc"; } // folder-open
-    static const char *plusIcon() { return "\xef\x81\xa7"; }   // plus
-    static const char *trashIcon() { return "\xef\x87\xb8"; }  // trash
+    static const char *plusIcon() { return "\xef\x81\xa7"; } // plus
+    static const char *trashIcon() { return "\xef\x87\xb8"; } // trash
     static const char *searchIcon() { return "\xef\x80\x82"; } // magnifying-glass
-    static const char *gitIcon() { return "\xef\x84\xa6"; }    // code-branch
-    static const char *debugIcon() { return "\xef\x86\x88"; }  // bug
+    static const char *gitIcon() { return "\xef\x84\xa6"; } // code-branch
+    static const char *debugIcon() { return "\xef\x86\x88"; } // bug
+    static const char *clearCacheIcon() { return "\xee\x94\x94"; } // broom (verify in your FA glyph set)
 
-    static ImVec4 fileColor(const std::filesystem::path &path)
-    {
+    static ImVec4 fileColor(const std::filesystem::path &path) {
         const std::string ext = path.extension().string();
 
         if (ext == ".qrz")
-            return ImVec4(0.35f, 0.75f, 0.95f, 1.0f);
+            return {0.35f, 0.75f, 0.95f, 1.0f};
 
         if (ext == ".aifs")
-            return ImVec4(0.75f, 0.60f, 0.95f, 1.0f);
+            return {0.75f, 0.60f, 0.95f, 1.0f};
 
         if (ext == ".log")
-            return ImVec4(0.65f, 0.75f, 0.65f, 1.0f);
+            return {0.65f, 0.75f, 0.65f, 1.0f};
 
         if (ext == ".cpp" || ext == ".hpp" || ext == ".h")
-            return ImVec4(0.35f, 0.80f, 0.65f, 1.0f);
+            return {0.35f, 0.80f, 0.65f, 1.0f};
 
         return ImGui::GetStyleColorVec4(ImGuiCol_Text);
     }
 
-    static bool isSelected(const AppState &state, const std::filesystem::path &path)
-    {
+    static bool isSelected(const AppState &state, const std::filesystem::path &path) {
         if (state.currentFile.empty())
             return false;
 
@@ -69,8 +66,7 @@ private:
                == std::filesystem::absolute(state.currentFile).lexically_normal();
     }
 
-    static std::string lowercase(std::string value)
-    {
+    static std::string lowercase(std::string value) {
         std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
             return static_cast<char>(std::tolower(c));
         });
@@ -81,8 +77,7 @@ private:
     // SHARED HEADER & SMALL BUTTONS
     // ----------------------------------------------------
 
-    static void renderSectionHeader(const char *icon, const char *title)
-    {
+    static void renderSectionHeader(const char *icon, const char *title) {
         constexpr float kHeaderHeight = 28.0f;
         const float startY = ImGui::GetCursorPosY();
         const float textY = startY + (kHeaderHeight - ImGui::GetTextLineHeight()) * 0.5f;
@@ -102,8 +97,7 @@ private:
     static bool iconButton(const char *id,
                            const char *icon,
                            const char *tooltip,
-                           const ImVec2 &size = ImVec2(24.0f, 24.0f))
-    {
+                           const ImVec2 &size = ImVec2(24.0f, 24.0f)) {
         ImGui::PushID(id);
 
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
@@ -125,8 +119,7 @@ private:
     // FILE OPERATIONS
     // ----------------------------------------------------
 
-    static void openFile(AppState &state, TextEditor &editor, const std::filesystem::path &path)
-    {
+    static void openFile(AppState &state, TextEditor &editor, const std::filesystem::path &path) {
         if (!state.currentFile.empty() && std::filesystem::exists(state.currentFile)) {
             FileManager::writeFile(state.currentFile, editor.GetText());
         }
@@ -139,23 +132,20 @@ private:
     // FILE RENAME
     // ----------------------------------------------------
 
-    struct RenameState
-    {
+    struct RenameState {
         std::filesystem::path targetPath;
         std::array<char, 128> buffer{};
         bool openRequested = false;
     };
 
-    static RenameState &renameState()
-    {
+    static RenameState &renameState() {
         static RenameState state;
         return state;
     }
 
     static bool renameFile(AppState &state,
                            const std::filesystem::path &oldPath,
-                           const std::string &newName)
-    {
+                           const std::string &newName) {
         if (newName.empty() || newName == "." || newName == "..") {
             state.appendLog("[Error] Invalid filename.\n");
             return false;
@@ -192,8 +182,7 @@ private:
         return true;
     }
 
-    static void renderRenamePopup(AppState &state)
-    {
+    static void renderRenamePopup(AppState &state) {
         auto &rs = renameState();
 
         if (rs.openRequested) {
@@ -215,7 +204,7 @@ private:
                                                             rs.buffer.data(),
                                                             rs.buffer.size(),
                                                             ImGuiInputTextFlags_EnterReturnsTrue
-                                                                | ImGuiInputTextFlags_AutoSelectAll);
+                                                            | ImGuiInputTextFlags_AutoSelectAll);
 
             ImGui::SameLine();
             if (submitted || ImGui::Button("Rename")) {
@@ -233,8 +222,7 @@ private:
     static void renderFileRow(AppState &state,
                               TextEditor &editor,
                               const std::filesystem::path &path,
-                              int index)
-    {
+                              int index) {
         constexpr float kRowHeight = 28.0f;
         constexpr float kIconColumn = 24.0f;
         constexpr float kButtonSize = 22.0f;
@@ -269,7 +257,7 @@ private:
         const float labelX = rowStartX + kIconColumn + activeIndent;
         const float labelWidth = std::max(36.0f,
                                           availWidth - kIconColumn - activeIndent - kButtonSize
-                                              - kRowPadX * 2.0f);
+                                          - kRowPadX * 2.0f);
 
         ImGui::SetCursorPos(ImVec2(labelX, rowStartY));
         ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
@@ -339,25 +327,86 @@ private:
     // EXPLORER
     // ----------------------------------------------------
 
-    static void renderExplorer(AppState &state, TextEditor &editor)
-    {
+    static void clearCache(AppState &state, TextEditor &editor) {
+        if (state.workDir.empty())
+            return;
+
+        std::error_code ec;
+        if (!std::filesystem::exists(state.workDir, ec))
+            return;
+
+        std::size_t removed = 0;
+        std::size_t failed = 0;
+        bool clearedActiveEditor = false;
+
+        for (const auto &entry: std::filesystem::directory_iterator(state.workDir, ec)) {
+            if (ec || !entry.is_regular_file(ec))
+                continue;
+
+            const std::filesystem::path &path = entry.path();
+            const std::string ext = lowercase(path.extension().string());
+
+            // Explicitly preserve .qrz source modules; only purge generated cache artifacts.
+            if (ext == ".qrz" || (ext != ".aifs" && ext != ".log"))
+                continue;
+
+            if (isSelected(state, path)) {
+                state.currentFile.clear();
+                editor.SetText("");
+                clearedActiveEditor = true;
+            }
+
+            if (FileManager::deleteFile(path)) {
+                ++removed;
+            } else {
+                ++failed;
+            }
+        }
+
+        state.workspaceFiles = FileManager::listFiles(state.workDir);
+
+        if (clearedActiveEditor && !state.workspaceFiles.empty()) {
+            // Optional: keep workspace clean without forcing an open file.
+        }
+
+        state.appendLog("[Cache] Cleared " + std::to_string(removed)
+                        + " cached file(s) (.aifs, .log)"
+                        + (failed > 0 ? ", " + std::to_string(failed) + " failed" : "")
+                        + ".\n");
+    }
+
+    static void renderExplorer(AppState &state, TextEditor &editor) {
         static std::array<char, 64> newModuleName{};
 
         const float headerY = ImGui::GetCursorPosY();
         renderSectionHeader(folderIcon(), "EXPLORER");
 
-        constexpr float kPlusSize = 24.0f;
+        constexpr float kBtnSize = 24.0f;
+        constexpr float kGap = 4.0f;
         const float availW = ImGui::GetContentRegionAvail().x;
-        ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + availW - kPlusSize,
-                                   headerY + (28.0f - kPlusSize) * 0.5f));
+        const float rightEdge = ImGui::GetCursorPosX() + availW;
+        const float btnY = headerY + (28.0f - kBtnSize) * 0.5f;
 
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.0f, 1.0f, 1.0f, 0.04f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.10f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 1.0f, 1.0f, 0.15f));
-        if (iconButton("new_module", plusIcon(), "New Quartz module", ImVec2(kPlusSize, kPlusSize))) {
+
+        // Clear cache (.aifs and .log only, keeps .qrz)
+        ImGui::SetCursorPos(ImVec2(rightEdge - kBtnSize * 2.0f - kGap, btnY));
+        if (iconButton("clear_cache",
+                       clearCacheIcon(),
+                       "Clear cache (.aifs, .log)",
+                       ImVec2(kBtnSize, kBtnSize))) {
+            clearCache(state, editor);
+        }
+
+        // New Quartz module
+        ImGui::SetCursorPos(ImVec2(rightEdge - kBtnSize, btnY));
+        if (iconButton("new_module", plusIcon(), "New Quartz module", ImVec2(kBtnSize, kBtnSize))) {
             newModuleName[0] = '\0';
             ImGui::OpenPopup("NewQuartzModule");
         }
+
         ImGui::PopStyleColor(3);
 
         if (ImGui::BeginPopup("NewQuartzModule")) {
@@ -379,7 +428,7 @@ private:
             if (submitted || ImGui::Button("Create")) {
                 if (newModuleName[0] != '\0') {
                     std::filesystem::path created
-                        = FileManager::createNewModule(state.workDir, newModuleName.data());
+                            = FileManager::createNewModule(state.workDir, newModuleName.data());
 
                     state.currentFile = created;
                     editor.SetText(FileManager::readFile(created));
@@ -404,7 +453,7 @@ private:
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6.0f, 5.0f));
         const bool rootOpen = ImGui::TreeNodeEx("workspace_root",
                                                 ImGuiTreeNodeFlags_DefaultOpen
-                                                    | ImGuiTreeNodeFlags_SpanFullWidth,
+                                                | ImGuiTreeNodeFlags_SpanFullWidth,
                                                 "%s  %s",
                                                 folderIcon(),
                                                 workspaceName.c_str());
@@ -429,8 +478,7 @@ private:
     // SEARCH
     // ----------------------------------------------------
 
-    static void renderSearch(AppState &state, TextEditor &editor)
-    {
+    static void renderSearch(AppState &state, TextEditor &editor) {
         static std::array<char, 128> searchQuery{};
 
         renderSectionHeader(searchIcon(), "SEARCH");
@@ -472,8 +520,7 @@ private:
     // SOURCE CONTROL
     // ----------------------------------------------------
 
-    static void renderSourceControl()
-    {
+    static void renderSourceControl() {
         renderSectionHeader(gitIcon(), "SOURCE CONTROL");
         ImGui::Separator();
         ImGui::Spacing();
@@ -494,8 +541,7 @@ private:
     // DEBUG
     // ----------------------------------------------------
 
-    static void renderDebug(AppState &state)
-    {
+    static void renderDebug(AppState &state) {
         renderSectionHeader(debugIcon(), "RUN AND DEBUG");
         ImGui::Separator();
         ImGui::Spacing();
@@ -528,8 +574,7 @@ public:
     // MAIN SIDEBAR
     // ----------------------------------------------------
 
-    static void render(AppState &state, TextEditor &editor, float width)
-    {
+    static void render(AppState &state, TextEditor &editor, float width) {
         constexpr float kOuterPadX = 12.0f;
         constexpr float kOuterPadY = 10.0f;
         constexpr float kRightMargin = 4.0f;
@@ -548,21 +593,21 @@ public:
         ImGui::BeginGroup();
 
         switch (state.activeSidebar) {
-        case AppState::SidebarView::Explorer:
-            renderExplorer(state, editor);
-            break;
+            case AppState::SidebarView::Explorer:
+                renderExplorer(state, editor);
+                break;
 
-        case AppState::SidebarView::Search:
-            renderSearch(state, editor);
-            break;
+            case AppState::SidebarView::Search:
+                renderSearch(state, editor);
+                break;
 
-        case AppState::SidebarView::SourceControl:
-            renderSourceControl();
-            break;
+            case AppState::SidebarView::SourceControl:
+                renderSourceControl();
+                break;
 
-        case AppState::SidebarView::Debug:
-            renderDebug(state);
-            break;
+            case AppState::SidebarView::Debug:
+                renderDebug(state);
+                break;
         }
 
         // Must run every frame, outside the per-row PushID scope, so the
