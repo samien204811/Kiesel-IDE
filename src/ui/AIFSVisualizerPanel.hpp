@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <filesystem>
 #include <map>
 #include <set>
@@ -14,8 +13,7 @@
 #include <variant>
 #include <vector>
 
-class AIFSVisualizerPanel
-{
+class AIFSVisualizerPanel {
 private:
     // ----------------------------------------------------
     // LAYOUT + PALETTE
@@ -24,30 +22,29 @@ private:
     static constexpr float kPad = 16.0f;
 
     // Semantic colours. Everything else comes from the active ImGui theme.
-    static ImVec4 accent() { return ImVec4(0.90f, 0.60f, 0.30f, 1.0f); }   // selection
-    static ImVec4 positive() { return ImVec4(0.36f, 0.78f, 0.58f, 1.0f); } // changed / high
-    static ImVec4 signal() { return ImVec4(0.45f, 0.68f, 0.95f, 1.0f); }   // integer series
+    static ImVec4 accent() { return {0.90f, 0.60f, 0.30f, 1.0f}; } // selection
+    static ImVec4 positive() { return {0.36f, 0.78f, 0.58f, 1.0f}; } // changed / high
+    static ImVec4 signal() { return {0.45f, 0.68f, 0.95f, 1.0f}; } // integer series
 
-    static ImVec4 withAlpha(ImVec4 c, float a)
-    {
+    static ImVec4 withAlpha(ImVec4 c, float a) {
         c.w = a;
         return c;
     }
 
-    static ImVec4 textColor(float alpha = 1.0f)
-    {
+    static ImVec4 textColor(float alpha = 1.0f) {
         return withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), alpha);
     }
 
     // Push a colour toward white on dark themes and toward black on light ones
-    static ImVec4 tint(const ImVec4 &c, float amount)
-    {
+    static ImVec4 tint(const ImVec4 &c, float amount) {
         const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
         const float target = luma < 0.5f ? 1.0f : 0.0f;
-        return ImVec4(c.x + (target - c.x) * amount,
-                      c.y + (target - c.y) * amount,
-                      c.z + (target - c.z) * amount,
-                      c.w);
+        return {
+            c.x + (target - c.x) * amount,
+            c.y + (target - c.y) * amount,
+            c.z + (target - c.z) * amount,
+            c.w
+        };
     }
 
     static ImVec4 surface() { return tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.035f); }
@@ -60,8 +57,7 @@ private:
     // DATA HELPERS
     // ----------------------------------------------------
 
-    static float valueAsNumber(const kiesel::sim::Value &value)
-    {
+    static float valueAsNumber(const kiesel::sim::Value &value) {
         if (const auto *boolean = std::get_if<bool>(&value))
             return *boolean ? 1.0f : 0.0f;
 
@@ -71,13 +67,11 @@ private:
         return 0.0f;
     }
 
-    static bool isBoolean(const kiesel::sim::Value &value)
-    {
+    static bool isBoolean(const kiesel::sim::Value &value) {
         return std::holds_alternative<bool>(value);
     }
 
-    static bool hasChanged(const kiesel::sim::Frame &frame, const std::string &name)
-    {
+    static bool hasChanged(const kiesel::sim::Frame &frame, const std::string &name) {
         return std::find(frame.changedVariables.begin(), frame.changedVariables.end(), name)
                != frame.changedVariables.end();
     }
@@ -86,8 +80,7 @@ private:
     // SMALL UI HELPERS
     // ----------------------------------------------------
 
-    static void sectionHeader(const char *title, const char *description)
-    {
+    static void sectionHeader(const char *title, const char *description) {
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
         ImGui::TextDisabled("%s", title);
         ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.62f));
@@ -96,8 +89,7 @@ private:
         ImGui::Dummy(ImVec2(0.0f, 6.0f));
     }
 
-    static void drawDot(const ImVec2 &center, float radius, const ImVec4 &color)
-    {
+    static void drawDot(const ImVec2 &center, float radius, const ImVec4 &color) {
         ImGui::GetWindowDrawList()->AddCircleFilled(center, radius, u32(color), 12);
     }
 
@@ -105,8 +97,7 @@ private:
     // FRAME CONTROLS
     // ----------------------------------------------------
 
-    static void frameControls(AppState &state)
-    {
+    static void frameControls(AppState &state) {
         const auto &trace = state.simulation->trace;
 
         if (trace.empty())
@@ -198,8 +189,7 @@ private:
     // STATE MACHINE (derived from the trace)
     // ----------------------------------------------------
 
-    struct FsmState
-    {
+    struct FsmState {
         std::string name;
         std::string signature;
         std::size_t firstFrame = 0;
@@ -207,8 +197,7 @@ private:
         bool isEnd = false;
     };
 
-    struct FsmEdge
-    {
+    struct FsmEdge {
         std::size_t from = 0;
         std::size_t to = 0;
         std::string label;
@@ -216,45 +205,66 @@ private:
         std::vector<std::size_t> frames; // frame indices at which this edge was taken
     };
 
-    struct Fsm
-    {
+    struct Fsm {
         std::vector<FsmState> states;
         std::vector<FsmEdge> edges;
         std::vector<std::size_t> frameState; // frame index -> state index
     };
 
-    // Control labels generated by the compiler. Adjust this one function if your naming differs.
-    static bool isControlVariable(const std::string &name)
-    {
-        return name.rfind("__ell", 0) == 0 || name.rfind("____running", 0) == 0;
+    // Compiler-generated control/temp labels (e.g., __ell000, ____running000, __lvar000).
+    static bool isCompilerGenerated(const std::string &name) {
+        return name.rfind("__", 0) == 0;
     }
 
-    // Compiler-generated helpers are never displayed.
-    static bool isHidden(const std::string &name) { return name.rfind("__", 0) == 0; }
+    static bool isControlVariable(const std::string &name) {
+        return name.rfind("__ell", 0) == 0
+               || name.rfind("____running", 0) == 0
+               || name.rfind("__lvar", 0) == 0;
+    }
+
+    static bool guardMentionsInternalVar(const std::string &guard) {
+        return guard.find("__ell") != std::string::npos
+               || guard.find("____running") != std::string::npos
+               || guard.find("__lvar") != std::string::npos;
+    }
+
+    // Compiler-generated helpers are never displayed or used as state conditions.
+    static bool isHidden(const std::string &name) {
+        return isCompilerGenerated(name);
+    }
 
     template<typename Result>
-    static Fsm buildFsm(const Result &result)
-    {
+    static Fsm buildFsm(const Result &result) {
         Fsm m;
         std::map<std::string, std::size_t> index;
 
-        bool anyControl = false;
-        for (const auto &variable : result.variables)
-            anyControl = anyControl || isControlVariable(variable.name);
+        bool anyUserVar = false;
+        for (const auto &variable: result.variables) {
+            if (!isHidden(variable.name)) {
+                anyUserVar = true;
+                break;
+            }
+        }
 
         for (std::size_t i = 0; i < result.trace.size(); ++i) {
             const auto &frame = result.trace[i];
 
-            // A state is the valuation of the control labels (or all variables as a fallback)
+            // Derive states from user-visible variables only; fall back to a single
+            // trace bucket if a system only has compiler-generated locals.
             std::string signature;
-            for (const auto &variable : result.variables) {
-                if (anyControl && !isControlVariable(variable.name))
-                    continue;
+            if (anyUserVar) {
+                for (const auto &variable: result.variables) {
+                    if (isHidden(variable.name))
+                        continue;
 
-                auto it = frame.state.values.find(variable.name);
-                if (it != frame.state.values.end())
-                    signature += variable.name + "=" + kiesel::sim::valueToString(it->second)
-                                 + "; ";
+                    auto it = frame.state.values.find(variable.name);
+                    if (it != frame.state.values.end()) {
+                        signature += variable.name + "="
+                                + kiesel::sim::valueToString(it->second) + "; ";
+                    }
+                }
+            } else {
+                signature = "<trace>";
             }
 
             auto found = index.find(signature);
@@ -277,14 +287,26 @@ private:
             m.states[from].hasOutgoing = true;
 
             std::string assigned;
-            for (const auto &name : frame.changedVariables) {
+            for (const auto &name: frame.changedVariables) {
                 if (isHidden(name))
                     continue;
-
                 assigned += (assigned.empty() ? "" : ", ") + name;
             }
 
-            const std::string label = "true / " + (assigned.empty() ? std::string("-") : assigned);
+            std::string guardLabel;
+            for (const auto &guard: frame.transitionGuards) {
+                if (guardMentionsInternalVar(guard))
+                    continue;
+                if (!guardLabel.empty())
+                    guardLabel += " || ";
+                guardLabel += guard;
+            }
+
+            if (guardLabel.empty())
+                guardLabel = "true";
+
+            const std::string label =
+                    guardLabel + " / " + (assigned.empty() ? std::string("-") : assigned);
 
             auto edge = std::find_if(m.edges.begin(), m.edges.end(), [&](const FsmEdge &e) {
                 return e.from == from && e.to == to && e.label == label;
@@ -297,7 +319,6 @@ private:
             edge->frames.push_back(i);
         }
 
-        // Synthetic accepting state reached after the last recorded frame.
         if (!m.frameState.empty()) {
             const std::size_t lastFrame = result.trace.size() - 1;
             const std::size_t last = m.frameState.back();
@@ -309,7 +330,6 @@ private:
             end.isEnd = true;
 
             m.states.push_back(std::move(end));
-
             m.states[last].hasOutgoing = true;
             m.edges.push_back({last, m.states.size() - 1, "true / -", 1, {lastFrame}});
         }
@@ -317,16 +337,16 @@ private:
         return m;
     }
 
-    static ImVec2 bezierAt(ImVec2 p0, ImVec2 p1, ImVec2 p2, ImVec2 p3, float t)
-    {
+    static ImVec2 bezierAt(ImVec2 p0, ImVec2 p1, ImVec2 p2, ImVec2 p3, float t) {
         const float u = 1.0f - t;
         const float a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
-        return ImVec2(a * p0.x + b * p1.x + c * p2.x + d * p3.x,
-                      a * p0.y + b * p1.y + c * p2.y + d * p3.y);
+        return {
+            a * p0.x + b * p1.x + c * p2.x + d * p3.x,
+            a * p0.y + b * p1.y + c * p2.y + d * p3.y
+        };
     }
 
-    static void drawArrowHead(ImDrawList *draw, ImVec2 tip, ImVec2 from, ImU32 color)
-    {
+    static void drawArrowHead(ImDrawList *draw, ImVec2 tip, ImVec2 from, ImU32 color) {
         float dx = tip.x - from.x, dy = tip.y - from.y;
         const float len = std::sqrt(dx * dx + dy * dy);
         if (len < 1e-4f)
@@ -341,8 +361,7 @@ private:
                                 color);
     }
 
-    static void stateMachine(AppState &state)
-    {
+    static void stateMachine(AppState &state) {
         const auto &result = *state.simulation;
         if (result.trace.empty())
             return;
@@ -382,7 +401,7 @@ private:
         auto cx = [&](std::size_t i) { return origin.x + kInset + static_cast<float>(i) * kGap; };
 
         const std::size_t activeState
-            = fsm.frameState[std::min(state.currentFrame, fsm.frameState.size() - 1)];
+                = fsm.frameState[std::min(state.currentFrame, fsm.frameState.size() - 1)];
 
         // ---- edges ----
         std::vector<int> loopCount(n, 0);
@@ -521,8 +540,7 @@ private:
     // VARIABLE TIMELINE
     // ----------------------------------------------------
 
-    static void variableTimeline(AppState &state)
-    {
+    static void variableTimeline(AppState &state) {
         const auto &result = *state.simulation;
         const auto &trace = result.trace;
 
@@ -543,9 +561,11 @@ private:
 
         const float availableWidth = ImGui::GetContentRegionAvail().x - kPad;
 
-        const float chartWidth = std::max({300.0f,
-                                           availableWidth - kLabelW - kRightMargin,
-                                           static_cast<float>(trace.size() - 1) * kMinSpacing});
+        const float chartWidth = std::max({
+            300.0f,
+            availableWidth - kLabelW - kRightMargin,
+            static_cast<float>(trace.size() - 1) * kMinSpacing
+        });
 
         const float pointSpacing = trace.size() > 1
                                        ? chartWidth / static_cast<float>(trace.size() - 1)
@@ -599,7 +619,7 @@ private:
         // Axis: step numbers, thinned so labels never collide
         const std::size_t tickEvery = pointSpacing > 0.0f
                                           ? static_cast<std::size_t>(
-                                                std::max(1.0f, std::ceil(48.0f / pointSpacing)))
+                                              std::max(1.0f, std::ceil(48.0f / pointSpacing)))
                                           : 1;
 
         draw->AddLine(ImVec2(chartLeft, rowsTop),
@@ -651,7 +671,7 @@ private:
             bool firstValue = true;
             bool boolean = false;
 
-            for (const auto &frame : trace) {
+            for (const auto &frame: trace) {
                 auto it = frame.state.values.find(variable.name);
 
                 if (it == frame.state.values.end()) {
@@ -753,8 +773,9 @@ private:
                 const float x = chartLeft + static_cast<float>(i) * pointSpacing;
                 const float y = chartTop + normalize(values[i]) * chartHeight;
 
-                const ImVec4 colorVec = boolean ? (values[i] > 0.5f ? positive() : textColor(0.45f))
-                                                : signal();
+                const ImVec4 colorVec = boolean
+                                            ? (values[i] > 0.5f ? positive() : textColor(0.45f))
+                                            : signal();
                 const ImU32 color = u32(colorVec);
 
                 if (i > 0) {
@@ -809,8 +830,7 @@ private:
 
     // Names of variables whose value differs in at least one frame (cached per trace)
     template<typename Result>
-    static const std::set<std::string> &changingVariables(const Result &result)
-    {
+    static const std::set<std::string> &changingVariables(const Result &result) {
         static std::set<std::string> changing;
         static const void *cachedTrace = nullptr;
         static std::size_t cachedFrames = 0;
@@ -826,11 +846,11 @@ private:
         cachedVariables = result.variables.size();
         changing.clear();
 
-        for (const auto &variable : result.variables) {
+        for (const auto &variable: result.variables) {
             std::string first;
             bool haveFirst = false;
 
-            for (const auto &frame : trace) {
+            for (const auto &frame: trace) {
                 auto it = frame.state.values.find(variable.name);
                 if (it == frame.state.values.end())
                     continue;
@@ -849,8 +869,7 @@ private:
         return changing;
     }
 
-    static void variableInspector(AppState &state)
-    {
+    static void variableInspector(AppState &state) {
         const auto &result = *state.simulation;
         const auto &trace = result.trace;
 
@@ -870,7 +889,7 @@ private:
         const auto &changing = changingVariables(result);
 
         std::vector<const decltype(result.variables)::value_type *> shown;
-        for (const auto &variable : result.variables) {
+        for (const auto &variable: result.variables) {
             if (hideInternal && isHidden(variable.name))
                 continue;
             if (onlyChanging && changing.count(variable.name) == 0)
@@ -914,9 +933,9 @@ private:
         if (ImGui::BeginTable("VariableInspectorTable",
                               4,
                               ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH
-                                  | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_PadOuterX
-                                  | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY
-                                  | ImGuiTableFlags_SizingStretchProp,
+                              | ImGuiTableFlags_BordersOuterH | ImGuiTableFlags_PadOuterX
+                              | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY
+                              | ImGuiTableFlags_SizingStretchProp,
                               ImVec2(-kPad, -kPad))) {
             ImGui::TableSetupColumn("Variable", ImGuiTableColumnFlags_WidthStretch, 1.4f);
             ImGui::TableSetupColumn("Previous", ImGuiTableColumnFlags_WidthStretch, 1.0f);
@@ -926,7 +945,7 @@ private:
 
             ImGui::TableHeadersRow();
 
-            for (const auto *variablePtr : shown) {
+            for (const auto *variablePtr: shown) {
                 const auto &variable = *variablePtr;
                 auto currentIt = current.state.values.find(variable.name);
 
@@ -983,8 +1002,7 @@ private:
     // BODY (called inside the padded content child)
     // ----------------------------------------------------
 
-    static void renderBody(AppState &state, const std::filesystem::path &aifsFile)
-    {
+    static void renderBody(AppState &state, const std::filesystem::path &aifsFile) {
         // Title row with a live badge on the right
         ImGui::TextDisabled("KIESEL / AIFS EXECUTION VISUALIZER");
 
@@ -1077,8 +1095,7 @@ private:
     }
 
 public:
-    static void render(AppState &state, const std::filesystem::path &aifsFile)
-    {
+    static void render(AppState &state, const std::filesystem::path &aifsFile) {
         ImGui::BeginChild("AIFSVisualizerContent",
                           ImVec2(0.0f, 0.0f),
                           false,

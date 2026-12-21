@@ -31,6 +31,9 @@ struct Frame
 
     // Variables whose values changed during this transition.
     std::vector<std::string> changedVariables;
+
+    // Conditions responsible for the changes visible in this frame.
+    std::vector<std::string> transitionGuards;
 };
 
 struct Result

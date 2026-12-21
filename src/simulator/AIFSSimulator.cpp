@@ -393,6 +393,98 @@ struct Assignment
     Value value;
 };
 
+struct GuardedAssignment
+{
+    std::string expression;
+    std::string target;
+    std::string kind;
+};
+
+std::string formatExpression(const XmlNode &node)
+{
+    if (node.name == "boolConst") {
+        const std::string value = attribute(node, "val");
+        if (value == "true" || value == "1")
+            return "true";
+        if (value == "false" || value == "0")
+            return "false";
+        return value;
+    }
+
+    if (node.name == "intConst") {
+        const std::string value = attribute(node, "val");
+
+        if (value.empty())
+            return "?";
+
+        const bool binary = value.find_first_not_of("01") == std::string::npos;
+
+        try {
+            return std::to_string(std::stoll(value, nullptr, binary ? 2 : 10));
+        } catch (...) {
+            return value;
+        }
+    }
+
+    if (node.name == "var") {
+        const std::string name = basicName(node);
+        return name.empty() ? "?" : name;
+    }
+
+    if (node.children.empty())
+        return node.name;
+
+    if (node.name == "neg") {
+        if (node.children.size() != 1)
+            return "!";
+        return "!(" + formatExpression(node.children.front()) + ")";
+    }
+
+    std::string op;
+
+    if (node.name == "and" || node.name == "conj")
+        op = " && ";
+    else if (node.name == "or" || node.name == "disj")
+        op = " || ";
+    else if (node.name == "eq" || node.name == "intEqu")
+        op = " == ";
+    else if (node.name == "neq")
+        op = " != ";
+    else if (node.name == "lt" || node.name == "intLes")
+        op = " < ";
+    else if (node.name == "le")
+        op = " <= ";
+    else if (node.name == "gt")
+        op = " > ";
+    else if (node.name == "ge")
+        op = " >= ";
+    else if (node.name == "add")
+        op = " + ";
+    else if (node.name == "sub")
+        op = " - ";
+    else if (node.name == "mul")
+        op = " * ";
+    else if (node.name == "div")
+        op = " / ";
+    else if (node.name == "mod")
+        op = " % ";
+    else
+        return node.name + "(...)";
+
+    std::string result = "(";
+
+    for (std::size_t i = 0; i < node.children.size(); ++i) {
+        if (i != 0)
+            result += op;
+
+        result += formatExpression(node.children[i]);
+    }
+
+    result += ")";
+    return result;
+}
+
+
 void collectDeclarations(const XmlNode &root, Result &result, State &initial)
 {
     const XmlNode *interfaceNode = child(root, "interface");
@@ -443,7 +535,8 @@ void collectDeclarations(const XmlNode &root, Result &result, State &initial)
 std::vector<Assignment> evaluateSection(const XmlNode *section,
                                         State &current,
                                         const std::map<std::string, Variable> &declarations,
-                                        const std::string &sectionName)
+                                        const std::string &sectionName,
+                                        std::vector<GuardedAssignment> &executedGuards)
 {
     std::vector<Assignment> assignments;
 
@@ -509,6 +602,12 @@ std::vector<Assignment> evaluateSection(const XmlNode *section,
         if ((decl->second.type == "bool") != std::holds_alternative<bool>(value)) {
             throw std::runtime_error("Type mismatch assigning to '" + target + "'");
         }
+
+        executedGuards.push_back({
+            formatExpression(guardNode.children.front()),
+            target,
+            kind
+        });
 
         if (kind == "now") {
             // Immediate assignment: update the current state.
@@ -663,15 +762,19 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
 
         evaluateAbbreviations(abbreviations, current, declarations);
 
-        auto controlWrites = evaluateSection(ctrlFlow, current, declarations, "ctrlFlow");
+        std::vector<GuardedAssignment> initialGuards;
 
-        auto dataWrites = evaluateSection(dataFlow, current, declarations, "dataFlow");
+        auto controlWrites = evaluateSection(
+            ctrlFlow, current, declarations, "ctrlFlow", initialGuards
+        );
 
-        // Combine delayed assignments.
+        auto dataWrites = evaluateSection(
+            dataFlow, current, declarations, "dataFlow", initialGuards
+        );
+
         std::vector<Assignment> nextWrites;
 
         nextWrites.insert(nextWrites.end(), controlWrites.begin(), controlWrites.end());
-
         nextWrites.insert(nextWrites.end(), dataWrites.begin(), dataWrites.end());
 
         // Refresh combinational abbreviations.
@@ -679,11 +782,19 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
 
         // Prepare the state for the next macro-step.
         State pendingNext = current;
-
         applyAssignments(pendingNext, nextWrites, "initial next-state transition");
 
+        // Only delayed guards carry forward. Immediate assignments are
+        // already reflected in the initialized frame.
+        std::vector<GuardedAssignment> pendingGuards;
+
+        for (const auto &guard : initialGuards) {
+            if (guard.kind == "nxt")
+                pendingGuards.push_back(guard);
+        }
+
         // Record the initialized current state.
-        result.trace.push_back({0, current, {}});
+        result.trace.push_back({0, current, {}, {}});
 
         // ------------------------------------------------
         // MACRO-STEP EXECUTION
@@ -698,12 +809,18 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
 
             evaluateAbbreviations(abbreviations, current, declarations);
 
+            std::vector<GuardedAssignment> reactionGuards;
+
             // Execute control-flow actions.
-            controlWrites = evaluateSection(ctrlFlow, current, declarations, "ctrlFlow");
+            controlWrites = evaluateSection(
+                ctrlFlow, current, declarations, "ctrlFlow", reactionGuards
+            );
 
             // Execute data-flow actions.
             // Immediate assignments update current in order.
-            dataWrites = evaluateSection(dataFlow, current, declarations, "dataFlow");
+            dataWrites = evaluateSection(
+                dataFlow, current, declarations, "dataFlow", reactionGuards
+            );
 
             // Refresh abbreviations for the resulting state.
             evaluateAbbreviations(abbreviations, current, declarations);
@@ -712,11 +829,9 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
             nextWrites.clear();
 
             nextWrites.insert(nextWrites.end(), controlWrites.begin(), controlWrites.end());
-
             nextWrites.insert(nextWrites.end(), dataWrites.begin(), dataWrites.end());
 
             pendingNext = current;
-
             applyAssignments(pendingNext, nextWrites, "next-state transition");
 
             // Identify changes in the current macro-step.
@@ -725,12 +840,52 @@ Result AIFSSimulator::run(const std::filesystem::path &aifsFile, std::size_t max
             for (const auto &entry : current.values) {
                 auto old = previous.values.find(entry.first);
 
-                if (old == previous.values.end() || old->second != entry.second) {
+                if (old == previous.values.end() || old->second != entry.second)
                     changed.push_back(entry.first);
+            }
+
+            // The visible transition combines:
+            // 1. Delayed guards from the previous reaction.
+            // 2. Immediate guards from the current reaction.
+            std::vector<GuardedAssignment> visibleGuards = pendingGuards;
+
+            for (const auto &guard : reactionGuards) {
+                if (guard.kind == "now")
+                    visibleGuards.push_back(guard);
+            }
+
+            std::vector<std::string> transitionGuards;
+
+            for (const auto &guard : visibleGuards) {
+                const bool targetChanged =
+                    std::find(changed.begin(), changed.end(), guard.target) != changed.end();
+
+                if (!targetChanged)
+                    continue;
+
+                if (std::find(
+                        transitionGuards.begin(),
+                        transitionGuards.end(),
+                        guard.expression
+                    ) == transitionGuards.end()) {
+                    transitionGuards.push_back(guard.expression);
                 }
             }
 
-            result.trace.push_back({step, current, std::move(changed)});
+            // Save this reaction's delayed guards for the next frame.
+            pendingGuards.clear();
+
+            for (const auto &guard : reactionGuards) {
+                if (guard.kind == "nxt")
+                    pendingGuards.push_back(guard);
+            }
+
+            result.trace.push_back({
+                step,
+                current,
+                std::move(changed),
+                std::move(transitionGuards)
+            });
         }
 
         result.success = true;
