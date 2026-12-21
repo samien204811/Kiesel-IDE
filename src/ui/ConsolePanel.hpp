@@ -7,8 +7,10 @@
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
-#include <string_view>
+#include <cmath>
 #include <string>
+#include <string_view>
+#include <vector>
 
 class ConsolePanel {
 public:
@@ -27,7 +29,7 @@ public:
 
         renderTabBar(state);
 
-        // Hairline under the tab strip (replaces the default heavy separator)
+        // Hairline under the tab strip
         {
             const ImVec2 p = ImGui::GetCursorScreenPos();
             const float w = ImGui::GetContentRegionAvail().x;
@@ -50,7 +52,7 @@ public:
                 break;
 
             case AppState::BottomPanelTab::DebugConsole:
-                renderDebugConsole();
+                renderDebugConsole(state, window);
                 break;
 
             case AppState::BottomPanelTab::Problems:
@@ -76,8 +78,9 @@ private:
     static constexpr float kPad = 16.0f;
     static constexpr float kTabHeight = 36.0f;
 
-    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; } // selection
-    static ImVec4 positive() { return {0.36f, 0.78f, 0.58f, 1.0f}; } // changed
+    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
+    static ImVec4 accentGlow() { return {0.48f, 0.75f, 1.0f, 1.0f}; }
+    static ImVec4 positive() { return {0.36f, 0.78f, 0.58f, 1.0f}; }
 
     static ImVec4 consoleLineColor(std::string_view line) {
         if (line.find("error") != std::string_view::npos ||
@@ -119,7 +122,6 @@ private:
         return withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), alpha);
     }
 
-    // Push a colour toward white on dark themes and toward black on light ones
     static ImVec4 tint(const ImVec4 &c, float amount) {
         const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
         const float target = luma < 0.5f ? 1.0f : 0.0f;
@@ -140,7 +142,6 @@ private:
         ImGui::Dummy(ImVec2(0.0f, 4.0f));
     }
 
-    // Quiet text button used for Clear / Copy All
     static bool quietButton(const char *label) {
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 4.0f));
@@ -190,7 +191,6 @@ private:
         ImGui::PopStyleColor(4);
         ImGui::PopStyleVar(3);
 
-        // Right-aligned VS Code-style close/toggle button
         constexpr float kCloseSize = 24.0f;
         const float closeX = ImGui::GetWindowContentRegionMax().x - kPad - kCloseSize;
         const float closeY = rowStartY + (kTabHeight - kCloseSize) * 0.5f;
@@ -206,8 +206,6 @@ private:
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, textColor(0.14f));
         ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.75f));
 
-
-        // FontAwesome chevron-down (\xef\x81\xb8) — fallback to "v" if your icon font omits it
         if (ImGui::Button("\xef\x81\xb8##ToggleBottomPanel", ImVec2(kCloseSize, kCloseSize))) {
             state.showBottomPanel = !state.showBottomPanel;
         }
@@ -218,20 +216,14 @@ private:
         ImGui::PopStyleColor(4);
         ImGui::PopStyleVar(3);
 
-        // Keep cursor below the full tab strip height so the hairline aligns cleanly
         ImGui::SetCursorPosY(rowStartY + kTabHeight);
     }
-
-    // ----------------------------------------------------
-    // INDIVIDUAL TAB
-    // ----------------------------------------------------
 
     static void renderTab(AppState &state, const char *label, AppState::BottomPanelTab tab) {
         const bool active = state.activeBottomTab == tab;
 
         ImGui::PushID(static_cast<int>(tab));
 
-        // Width follows the label, so spacing is even whatever the text is
         const ImVec2 textSize = ImGui::CalcTextSize(label);
         const float width = textSize.x + 28.0f;
         const float verticalPadding = (kTabHeight - textSize.y) * 0.5f;
@@ -244,10 +236,8 @@ private:
         if (ImGui::IsItemClicked())
             state.activeBottomTab = tab;
 
-        // Active tab underline in the accent colour
         if (active) {
             ImDrawList *draw = ImGui::GetWindowDrawList();
-
             const ImVec2 min = ImGui::GetItemRectMin();
             const ImVec2 max = ImGui::GetItemRectMax();
 
@@ -259,13 +249,72 @@ private:
 
         ImGui::PopStyleColor();
         ImGui::PopStyleVar();
-
         ImGui::PopID();
     }
 
     // ----------------------------------------------------
-    // SIMULATION DEBUGGER
+    // SIMULATION DEBUGGER + INTERACTIVE PULSE TIMELINE
     // ----------------------------------------------------
+
+    static void renderPulseTimeline(AppState &state, const kiesel::sim::Result &result, float width) {
+        const int count = static_cast<int>(result.trace.size());
+        if (count <= 0 || width <= 20.0f)
+            return;
+
+        constexpr float kHeight = 32.0f;
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        const ImVec2 p1(p0.x + width, p0.y + kHeight);
+
+        ImGui::InvisibleButton("##PulseTimeline", ImVec2(width, kHeight));
+        const bool hovered = ImGui::IsItemHovered();
+
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p0, p1, IM_COL32(14, 22, 42, 220), 7.0f);
+        dl->AddRect(p0, p1, u32(withAlpha(accent(), 0.32f)), 7.0f, 0, 1.0f);
+
+        const float cellW = width / static_cast<float>(count);
+        const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 6.0f);
+
+        for (int i = 0; i < count; ++i) {
+            const auto &frame = result.trace[static_cast<size_t>(i)];
+            const int changedCount = static_cast<int>(frame.changedVariables.size());
+            const float norm = std::clamp(changedCount / 4.0f, 0.14f, 1.0f);
+            const float barH = (kHeight - 10.0f) * norm;
+
+            const float bx0 = p0.x + i * cellW + 2.0f;
+            const float bx1 = std::max(bx0 + 2.0f, p0.x + (i + 1) * cellW - 2.0f);
+            const float by1 = p1.y - 4.0f;
+            const float by0 = by1 - barH;
+
+            const bool isCurrent = (static_cast<std::size_t>(i) == state.currentFrame);
+            const ImU32 barCol = isCurrent
+                                     ? u32(accentGlow())
+                                     : (changedCount > 0
+                                            ? IM_COL32(66, 132, 245, 165)
+                                            : IM_COL32(48, 66, 102, 95));
+
+            dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, by1), barCol, 2.0f);
+
+            if (hovered && ImGui::GetIO().MousePos.x >= p0.x + i * cellW
+                && ImGui::GetIO().MousePos.x < p0.x + (i + 1) * cellW) {
+                dl->AddRect(ImVec2(p0.x + i * cellW, p0.y + 1.0f),
+                            ImVec2(p0.x + (i + 1) * cellW, p1.y - 1.0f),
+                            IM_COL32(165, 210, 255, 180),
+                            3.0f);
+                if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    state.currentFrame = static_cast<std::size_t>(i);
+                }
+                ImGui::SetTooltip("Frame %d (%d changed)", i, changedCount);
+            }
+        }
+
+        // Playhead line for currentFrame
+        const float playX = p0.x + (static_cast<float>(state.currentFrame) + 0.5f) * cellW;
+        dl->AddLine(ImVec2(playX, p0.y - 1.0f),
+                    ImVec2(playX, p1.y + 1.0f),
+                    IM_COL32(180, 225, 255, static_cast<int>(185 + 65 * pulse)),
+                    2.0f);
+    }
 
     static void renderSimulation(AppState &state) {
         ImGui::TextUnformatted("Kiesel Simulation Debugger");
@@ -277,14 +326,12 @@ private:
         }
 
         const auto &result = *state.simulation;
-
         if (result.trace.empty()) {
             ImGui::TextDisabled("The simulation contains no execution frames.");
             return;
         }
 
         const int lastFrame = static_cast<int>(result.trace.size() - 1);
-
         state.currentFrame = std::min(state.currentFrame, static_cast<std::size_t>(lastFrame));
 
         // ---- Transport controls ----
@@ -303,21 +350,18 @@ private:
             ImGui::SetTooltip("First frame");
 
         ImGui::SameLine(0.0f, 4.0f);
-
         if (ImGui::Button("\xef\x81\x88##prev", ImVec2(kButton, kButton)))
             state.previousFrame();
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Previous frame");
 
         ImGui::SameLine(0.0f, 4.0f);
-
         if (ImGui::Button("\xef\x81\x91##next", ImVec2(kButton, kButton)))
             state.nextFrame();
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Next frame");
 
         ImGui::SameLine(0.0f, 4.0f);
-
         if (ImGui::Button("\xef\x81\x90##last", ImVec2(kButton, kButton)))
             state.lastFrame();
         if (ImGui::IsItemHovered())
@@ -326,14 +370,19 @@ private:
         ImGui::PopStyleColor(3);
         ImGui::PopStyleVar(2);
 
-        // Frame counter, vertically centred on the buttons
         ImGui::SameLine(0.0f, 14.0f);
         ImGui::SetCursorPosY(rowY + (kButton - ImGui::GetTextLineHeight()) * 0.5f);
         ImGui::TextColored(accent(), "%zu", state.currentFrame);
         ImGui::SameLine(0.0f, 6.0f);
         ImGui::TextDisabled("/ %d", lastFrame);
 
-        ImGui::SetCursorPosY(rowY + kButton + 10.0f);
+        ImGui::SetCursorPosY(rowY + kButton + 8.0f);
+
+        // ---- Interactive activity timeline ----
+        const float availW = std::max(60.0f, ImGui::GetContentRegionAvail().x - kPad);
+        renderPulseTimeline(state, result, availW);
+
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
         // ---- Timeline slider ----
         int selectedFrame = static_cast<int>(state.currentFrame);
@@ -357,7 +406,6 @@ private:
         ImGui::PopStyleVar(4);
 
         const auto &selected = result.trace[state.currentFrame];
-
         ImGui::Dummy(ImVec2(0.0f, 12.0f));
 
         // ---- Variable inspector ----
@@ -381,12 +429,10 @@ private:
             ImGui::TableSetupColumn("Previous", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("Current", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-
             ImGui::TableHeadersRow();
 
-            for (const auto &variable: result.variables) {
+            for (const auto &variable : result.variables) {
                 auto current = selected.state.values.find(variable.name);
-
                 if (current == selected.state.values.end())
                     continue;
 
@@ -395,21 +441,21 @@ private:
                                                variable.name)
                                      != selected.changedVariables.end();
 
-                std::string previousValue = "\xe2\x80\x94"; // em dash
-
+                std::string previousValue = "\xe2\x80\x94";
                 if (state.currentFrame > 0) {
                     const auto &previous = result.trace[state.currentFrame - 1];
-
                     auto previousIt = previous.state.values.find(variable.name);
-
-                    if (previousIt != previous.state.values.end()) {
+                    if (previousIt != previous.state.values.end())
                         previousValue = kiesel::sim::valueToString(previousIt->second);
-                    }
                 }
 
                 const std::string currentValue = kiesel::sim::valueToString(current->second);
 
                 ImGui::TableNextRow();
+                if (changed) {
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1,
+                                            IM_COL32(42, 92, 225, 42));
+                }
 
                 ImGui::TableSetColumnIndex(0);
                 ImGui::TextUnformatted(variable.name.c_str());
@@ -418,32 +464,26 @@ private:
                 ImGui::TextDisabled("%s", previousValue.c_str());
 
                 ImGui::TableSetColumnIndex(2);
-
-                if (changed) {
+                if (changed)
                     ImGui::TextColored(accent(), "%s", currentValue.c_str());
-                } else {
+                else
                     ImGui::TextUnformatted(currentValue.c_str());
-                }
 
                 ImGui::TableSetColumnIndex(3);
-
-                // Status: a dot plus a quiet label
                 {
                     const ImVec2 pos = ImGui::GetCursorScreenPos();
                     ImGui::GetWindowDrawList()
-                            ->AddCircleFilled(ImVec2(pos.x + 4.0f,
-                                                     pos.y + ImGui::GetTextLineHeight() * 0.5f),
-                                              3.5f,
-                                              u32(changed ? positive() : textColor(0.25f)),
-                                              12);
+                        ->AddCircleFilled(ImVec2(pos.x + 4.0f,
+                                                 pos.y + ImGui::GetTextLineHeight() * 0.5f),
+                                          3.5f,
+                                          u32(changed ? positive() : textColor(0.25f)),
+                                          12);
                     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
                 }
-
-                if (changed) {
+                if (changed)
                     ImGui::TextColored(positive(), "CHANGED");
-                } else {
+                else
                     ImGui::TextDisabled("Unchanged");
-                }
             }
 
             ImGui::EndTable();
@@ -454,49 +494,52 @@ private:
 
         ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
-        // ---- Changed variables summary (wraps instead of running off-screen) ----
+        // ---- Changed variables summary ----
         ImGui::TextDisabled("Changed variables: %zu", selected.changedVariables.size());
+        const float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - kPad;
 
-        const float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x
-                                - kPad;
-
-        for (const auto &name: selected.changedVariables) {
+        for (const auto &name : selected.changedVariables) {
             const float chipWidth = ImGui::CalcTextSize(name.c_str()).x + 18.0f;
-
             ImGui::SameLine(0.0f, 10.0f);
-
             if (ImGui::GetCursorScreenPos().x + chipWidth > rightEdge)
                 ImGui::NewLine();
 
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()
-                    ->AddCircleFilled(ImVec2(pos.x + 4.0f, pos.y + ImGui::GetTextLineHeight() * 0.5f),
-                                      3.0f,
-                                      u32(positive()),
-                                      12);
+                ->AddCircleFilled(ImVec2(pos.x + 4.0f, pos.y + ImGui::GetTextLineHeight() * 0.5f),
+                                  3.0f,
+                                  u32(positive()),
+                                  12);
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.0f);
-
             ImGui::TextColored(positive(), "%s", name.c_str());
         }
     }
 
     // ----------------------------------------------------
-    // OUTPUT / DEBUG CONSOLE
+    // OUTPUT / DEBUG CONSOLE (COLORED LINE STREAM)
     // ----------------------------------------------------
 
-    static void renderConsoleToolbar(AppState &state, GLFWwindow *window, const char *title) {
+    static void renderConsoleToolbar(AppState &state,
+                                     GLFWwindow *window,
+                                     const char *title,
+                                     std::string_view filteredCopy) {
         const float rowY = ImGui::GetCursorPosY();
         const float btnHeight = ImGui::GetFrameHeight();
 
-        if (quietButton("Clear")) {
+        if (quietButton("Clear"))
             state.clearActivity();
-        }
 
         ImGui::SameLine(0.0f, 6.0f);
-
         ImGui::BeginDisabled(state.activityLog.empty() || window == nullptr);
-        if (quietButton("Copy All")) {
+        if (quietButton("Copy All"))
             glfwSetClipboardString(window, state.activityLog.c_str());
+        ImGui::EndDisabled();
+
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::BeginDisabled(filteredCopy.empty() || window == nullptr);
+        if (quietButton("Copy Filtered")) {
+            std::string tmp(filteredCopy);
+            glfwSetClipboardString(window, tmp.c_str());
         }
         ImGui::EndDisabled();
 
@@ -523,127 +566,84 @@ private:
 
         ImGui::PushID("ConsoleLogView");
 
-        renderConsoleToolbar(state, window, title);
-
-        // Output controls
-        ImGui::SetNextItemWidth(
-            std::max(180.0f, ImGui::GetContentRegionAvail().x * 0.38f)
-        );
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
-
-        ImGui::InputTextWithHint(
-            "##OutputSearch",
-            "Filter output...",
-            searchQuery,
-            sizeof(searchQuery)
-        );
-
-        ImGui::SameLine();
-
-        if (quietButton("Clear Filter")) {
-            searchQuery[0] = '\0';
-        }
-
-        ImGui::SameLine();
-
-        ImGui::Checkbox("Follow Output", &followOutput);
-
-        ImGui::PopStyleVar();
-
-        ImGui::Dummy(ImVec2(0.0f, 6.0f));
-
-        // Output surface
-        ImVec2 boxSize = ImGui::GetContentRegionAvail();
-        boxSize.x = std::max(boxSize.x - kPad, 50.0f);
-        boxSize.y = std::max(boxSize.y - 10.0f, 50.0f);
-
-        const ImVec4 panelBg =
-                tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.045f);
-
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
-
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, panelBg);
-        ImGui::PushStyleColor(ImGuiCol_Border, hairline());
-
-        ImGui::BeginChild(
-            "##ConsoleScrollBox",
-            boxSize,
-            true,
-            ImGuiWindowFlags_HorizontalScrollbar
-        );
-
-        const bool logChanged = state.activityLog != previousLog;
-
-        std::string displayBuffer;
-
+        std::vector<std::string_view> matchingLines;
+        std::string filteredBuffer;
         const std::string_view log(state.activityLog);
         const std::string_view filter(searchQuery);
 
         std::size_t position = 0;
-
         while (position < log.size()) {
             const std::size_t newline = log.find('\n', position);
+            const std::size_t end = newline == std::string_view::npos ? log.size() : newline;
+            const std::string_view line = log.substr(position, end - position);
 
-            const std::size_t end =
-                    newline == std::string_view::npos ? log.size() : newline;
-
-            const std::string_view line =
-                    log.substr(position, end - position);
-
-            if (line.find(filter) != std::string_view::npos) {
-                displayBuffer.append(line.data(), line.size());
-                displayBuffer.push_back('\n');
+            if (filter.empty() || line.find(filter) != std::string_view::npos) {
+                matchingLines.push_back(line);
+                filteredBuffer.append(line.data(), line.size());
+                filteredBuffer.push_back('\n');
             }
-
             position = end + 1;
         }
 
-        // InputTextMultiline requires writable, null-terminated storage.
-        displayBuffer.push_back('\0');
+        renderConsoleToolbar(state, window, title, filteredBuffer);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 0.0f);
-        ImGui::PushStyleColor(
-            ImGuiCol_FrameBg,
-            ImVec4(0.0f, 0.0f, 0.0f, 0.0f)
-        );
-        ImGui::PushStyleColor(ImGuiCol_Text, textColor(0.90f));
+        ImGui::SetNextItemWidth(std::max(180.0f, ImGui::GetContentRegionAvail().x * 0.38f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+        ImGui::InputTextWithHint("##OutputSearch", "Filter output...", searchQuery, sizeof(searchQuery));
+        ImGui::SameLine();
+        if (quietButton("Clear Filter"))
+            searchQuery[0] = '\0';
+        ImGui::SameLine();
+        ImGui::Checkbox("Follow Output", &followOutput);
+        ImGui::PopStyleVar();
 
-        ImGui::InputTextMultiline(
-            "##ConsoleOutput",
-            displayBuffer.data(),
-            displayBuffer.size(),
-            ImGui::GetContentRegionAvail(),
-            ImGuiInputTextFlags_ReadOnly
-        );
+        ImGui::Dummy(ImVec2(0.0f, 6.0f));
 
-        if (followOutput && logChanged && filter.empty()) {
-            ImGui::SetScrollHereY(1.0f);
+        ImVec2 boxSize = ImGui::GetContentRegionAvail();
+        boxSize.x = std::max(boxSize.x - kPad, 50.0f);
+        boxSize.y = std::max(boxSize.y - 10.0f, 50.0f);
+
+        const ImVec4 panelBg = tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.045f);
+
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 10.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, panelBg);
+        ImGui::PushStyleColor(ImGuiCol_Border, hairline());
+
+        ImGui::BeginChild("##ConsoleScrollBox", boxSize, true, ImGuiWindowFlags_HorizontalScrollbar);
+
+        const bool logChanged = state.activityLog != previousLog;
+
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>(matchingLines.size()));
+        while (clipper.Step()) {
+            for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
+                const std::string_view line = matchingLines[static_cast<size_t>(i)];
+                ImGui::TextColored(consoleLineColor(line), "%.*s",
+                                     static_cast<int>(line.size()), line.data());
+            }
         }
 
-        ImGui::PopStyleColor(2);
-        ImGui::PopStyleVar();
+        if (followOutput && logChanged && filter.empty())
+            ImGui::SetScrollHereY(1.0f);
 
         previousLog = state.activityLog;
 
         ImGui::EndChild();
-
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar(3);
         ImGui::PopID();
     }
 
     // ----------------------------------------------------
-    // PLACEHOLDER VIEWS
+    // DEBUG CONSOLE & DELEGATED TABS
     // ----------------------------------------------------
 
     static void placeholderBullet(const char *text) {
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(pos.x + 3.0f,
-                                                           pos.y
-                                                           + ImGui::GetTextLineHeight() * 0.5f),
+                                                           pos.y + ImGui::GetTextLineHeight() * 0.5f),
                                                     2.0f,
                                                     u32(textColor(0.35f)),
                                                     10);
@@ -653,16 +653,19 @@ private:
         ImGui::PopStyleColor();
     }
 
-    static void renderDebugConsole() {
+    static void renderDebugConsole(AppState &state, GLFWwindow *window) {
         sectionLabel("DEBUG CONSOLE");
 
+        if (!state.activityLog.empty()) {
+            renderConsoleLog(state, window, "Trace Stream", false);
+            return;
+        }
+
         ImGui::TextUnformatted("No debug session is connected yet.");
-
         ImGui::Dummy(ImVec2(0.0f, 8.0f));
-
-        placeholderBullet("Debug console will be implemented later.");
         placeholderBullet("Interactive expression evaluation will appear here.");
         placeholderBullet("Step-by-step execution breakpoints will appear here.");
+        placeholderBullet("Run a simulation to stream frame diffs here.");
     }
 
     static void renderProblems(AppState &state) { ProblemsPanel::render(state); }

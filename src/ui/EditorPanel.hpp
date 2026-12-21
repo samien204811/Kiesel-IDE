@@ -2,14 +2,17 @@
 
 #include "AppState.hpp"
 #include "FileManager.hpp"
-#include "TextEditor.h"
-#include "imgui.h"
 #include "FindReplaceOverlay.hpp"
+#include "ShortcutsModal.hpp"
+#include "TextEditor.h"
 #include "XRayProbe.hpp"
+#include "imgui.h"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -23,9 +26,19 @@ public:
                        ImFont *editorFont) {
         static FindReplaceOverlay::State findReplaceState;
         static XRayProbe::State xrayState;
+        static ShortcutsModal::State shortcutsState;
+        static bool showWaveformStrip = true;
+        static bool dirty = false;
+        static std::filesystem::path trackedFile;
+
+        if (state.currentFile != trackedFile) {
+            trackedFile = state.currentFile;
+            dirty = false;
+        }
 
         constexpr float statusBarHeight = 27.0f;
-        height = std::max(height, statusBarHeight + 48.0f);
+        constexpr float headerBarHeight = 28.0f;
+        height = std::max(height, statusBarHeight + headerBarHeight + 48.0f);
 
         constexpr ImGuiWindowFlags kStickyFlags = ImGuiWindowFlags_NoScrollbar
                                                   | ImGuiWindowFlags_NoScrollWithMouse;
@@ -36,11 +49,78 @@ public:
 
         const bool hasFile = !state.currentFile.empty();
 
+        ShortcutsModal::handleShortcuts(shortcutsState);
+
+        // =================================================
+        // BREADCRUMB + DIRTY-DOT HEADER
+        // =================================================
+
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(14, 19, 34, 240));
+        ImGui::BeginChild("EditorBreadcrumbBar", ImVec2(0, headerBarHeight), false, kStickyFlags);
+        ImGui::PopStyleColor();
+
+        ImDrawList *hdrDl = ImGui::GetWindowDrawList();
+        const ImVec2 hMin = ImGui::GetWindowPos();
+        const ImVec2 hMax = ImVec2(hMin.x + ImGui::GetWindowWidth(), hMin.y + headerBarHeight);
+        hdrDl->AddLine(ImVec2(hMin.x, hMax.y - 1.0f),
+                       ImVec2(hMax.x, hMax.y - 1.0f),
+                       ImGui::GetColorU32(ImGuiCol_Border),
+                       1.0f);
+
+        const float hdrTextY = (headerBarHeight - ImGui::GetTextLineHeight()) * 0.5f;
+        ImGui::SetCursorPos(ImVec2(12.0f, hdrTextY));
+
+        if (hasFile) {
+            const auto parent = state.currentFile.parent_path();
+            const std::string label = parent.empty()
+                                          ? state.currentFile.filename().string()
+                                          : (parent.filename().string() + "/" + state.currentFile.filename().string());
+            ImGui::TextDisabled("%s", label.c_str());
+
+            if (dirty) {
+                ImGui::SameLine(0.0f, 8.0f);
+                const ImVec2 dp = ImGui::GetCursorScreenPos();
+                hdrDl->AddCircleFilled(ImVec2(dp.x + 4.0f, dp.y + ImGui::GetTextLineHeight() * 0.5f),
+                                       3.5f,
+                                       IM_COL32(82, 152, 255, 255));
+                ImGui::Dummy(ImVec2(10.0f, ImGui::GetTextLineHeight()));
+            }
+        } else {
+            ImGui::TextDisabled("Kiesel Workspace");
+        }
+
+        const char *kHint = "Cmd+K";
+        const float pillW = ImGui::CalcTextSize(kHint).x + 14.0f;
+        const float rightX = ImGui::GetWindowWidth() - pillW - 44.0f;
+        ImGui::SameLine();
+        ImGui::SetCursorPos(ImVec2(std::max(ImGui::GetCursorPosX() + 8.0f, rightX), hdrTextY - 3.0f));
+        if (ImGui::SmallButton(kHint)) {
+            ImGuiIO &io = ImGui::GetIO();
+            io.AddKeyEvent(ImGuiMod_Ctrl, true);
+            io.AddKeyEvent(ImGuiKey_K, true);
+            io.AddKeyEvent(ImGuiKey_K, false);
+            io.AddKeyEvent(ImGuiMod_Ctrl, false);
+        }
+
+        ImGui::SameLine(0.0f, 6.0f);
+        ImGui::SetCursorPosY(hdrTextY - 3.0f);
+        if (ImGui::SmallButton("?")) {
+            shortcutsState.open = !shortcutsState.open;
+        }
+
+        ImGui::EndChild(); // EditorBreadcrumbBar
+
         // =================================================
         // EDITOR
         // =================================================
 
-        ImGui::BeginChild("EditorSurface", ImVec2(0, -statusBarHeight), false, kStickyFlags);
+        const bool hasTrace = xrayState.enabled && xrayState.hasResult && !xrayState.result.trace.empty();
+        const float waveformHeight = (hasTrace && showWaveformStrip) ? 58.0f : 0.0f;
+
+        ImGui::BeginChild("EditorSurface",
+                          ImVec2(0, -(statusBarHeight + waveformHeight)),
+                          false,
+                          kStickyFlags);
 
         if (editorFont)
             ImGui::PushFont(editorFont);
@@ -121,14 +201,16 @@ public:
             editor.SetHandleKeyboardInputs(keyboardWasEnabled);
 
         const bool textChanged = editor.IsTextChanged();
+        if (textChanged) {
+            dirty = true;
+            suppressCompletion = false;
+        }
+
         if (xrayState.enabled) {
             const std::string currentSource = editor.GetText();
             XRayProbe::update(xrayState, currentSource, textChanged, state.currentFile);
             XRayProbe::renderInlineAnnotations(xrayState, editor, editorFont);
         }
-
-        if (textChanged)
-            suppressCompletion = false;
 
         // =========================================================
         // APPLY COMPLETION
@@ -244,8 +326,10 @@ public:
 
             const ImVec2 end(pos.x + width, pos.y + shown * rowH + 8.0f);
             for (int k = 4; k > 0; --k)
-                dl->AddRectFilled(ImVec2(pos.x - k, pos.y - k + 3.0f), ImVec2(end.x + k, end.y + k + 3.0f),
-                                  IM_COL32(0, 0, 0, 22), 8.0f + k);
+                dl->AddRectFilled(ImVec2(pos.x - k, pos.y - k + 3.0f),
+                                  ImVec2(end.x + k, end.y + k + 3.0f),
+                                  IM_COL32(0, 0, 0, 22),
+                                  8.0f + k);
             dl->AddRectFilled(pos, end, IM_COL32(30, 32, 40, 250), 8.0f);
             dl->AddRect(pos, end, IM_COL32(255, 255, 255, 30), 8.0f);
 
@@ -321,12 +405,22 @@ public:
                 if (ImGui::IsKeyPressed(ImGuiKey_A, false))
                     editor.SelectAll();
 
-                if (ImGui::IsKeyPressed(ImGuiKey_S, false))
+                if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
                     saveFile(state, editor);
+                    dirty = false;
+                }
             }
         }
 
         ImGui::EndChild(); // EditorSurface
+
+        // =================================================
+        // COLLAPSIBLE MINI-WAVEFORM STRIP
+        // =================================================
+
+        if (waveformHeight > 0.0f) {
+            XRayProbe::renderWaveformStrip(xrayState, waveformHeight);
+        }
 
         // =================================================
         // EDITOR STATUS BAR (STICKY FOOTER)
@@ -376,7 +470,7 @@ public:
         ImGui::SetCursorPosY(textY - 4.0f);
 
         const bool on = xrayState.enabled;
-        const char *icon = on ? "\xef\x81\xae" : "\xef\x81\xb0"; // fa-eye / fa-eye-slash
+        const char *icon = on ? "\xef\x81\xae" : "\xef\x81\xb0";
         const char *label = on ? "X-RAY LIVE" : "X-Ray";
         const std::string pillText = std::string(icon) + "  " + label;
 
@@ -471,6 +565,12 @@ public:
                 if (ImGui::SliderInt("##XRayScrub", &step1, 1, stepCount, fmt)) {
                     xrayState.scrubFrame = step1 - 1;
                 }
+
+                ImGui::SameLine(0.0f, 6.0f);
+                ImGui::SetCursorPosY(textY - 2.0f);
+                if (ImGui::SmallButton(showWaveformStrip ? "Wave: ON" : "Wave: OFF")) {
+                    showWaveformStrip = !showWaveformStrip;
+                }
             }
 
             ImGui::SameLine();
@@ -480,9 +580,11 @@ public:
         }
 
         ImGui::EndChild(); // EditorStatusBar
-
         ImGui::EndChild(); // EditorPane
+
         popTheme();
+
+        ShortcutsModal::render(shortcutsState);
     }
 
 private:
