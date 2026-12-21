@@ -105,15 +105,15 @@ struct AppState {
     // FILE STATE
     // ========================================================
 
-    bool hasActiveFile() const {
+    [[nodiscard]] bool hasActiveFile() const {
         return !currentFile.empty() && std::filesystem::exists(currentFile);
     }
 
-    bool hasActiveQrz() const { return hasActiveFile() && currentFile.extension() == ".qrz"; }
+    [[nodiscard]] bool hasActiveQrz() const { return hasActiveFile() && currentFile.extension() == ".qrz"; }
 
-    bool hasActiveAifs() const { return hasActiveFile() && currentFile.extension() == ".aifs"; }
+    [[nodiscard]] bool hasActiveAifs() const { return hasActiveFile() && currentFile.extension() == ".aifs"; }
 
-    bool hasWorkspace() const {
+    [[nodiscard]] bool hasWorkspace() const {
         return !workDir.empty() && std::filesystem::exists(workDir)
                && std::filesystem::is_directory(workDir);
     }
@@ -122,7 +122,7 @@ struct AppState {
     // SIMULATION STATE
     // ========================================================
 
-    bool hasSimulation() const {
+    [[nodiscard]] bool hasSimulation() const {
         return simulation.has_value() && simulation->success && !simulation->trace.empty();
     }
 

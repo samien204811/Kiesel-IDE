@@ -20,9 +20,6 @@
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cerrno>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -42,8 +39,6 @@ namespace fs = std::filesystem;
 // ============================================================
 
 static constexpr int DEFAULT_SIMULATION_STEPS = 10;
-
-static constexpr const char *AVEREST_ENV = "AVEREST_PATH";
 
 // ============================================================
 // PROCESS RESULT
@@ -152,7 +147,7 @@ static CommandResult runProcess(const fs::path &workingDirectory,
     if (pipe(pipeFD) != 0) {
         result.output = "Kiesel: Failed to create subprocess pipe: ";
         result.output += std::strerror(errno);
-        result.output += "\n";
+        result.output += '\n';
         return result;
     }
 
@@ -161,7 +156,7 @@ static CommandResult runProcess(const fs::path &workingDirectory,
     if (pid < 0) {
         result.output = "Kiesel: Failed to fork subprocess: ";
         result.output += std::strerror(errno);
-        result.output += "\n";
+        result.output += '\n';
 
         close(pipeFD[0]);
         close(pipeFD[1]);
@@ -463,7 +458,7 @@ static void simulateCurrentFile(AppState &state,
     } catch (const std::exception &e) {
         state.consoleLog += "\n[Kiesel] Simulation error: ";
         state.consoleLog += e.what();
-        state.consoleLog += "\n";
+        state.consoleLog += '\n';
     }
 
     refreshWorkspace(state);

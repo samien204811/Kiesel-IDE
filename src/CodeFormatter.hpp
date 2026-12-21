@@ -19,35 +19,31 @@
 //   * Trailing // comments are aligned in runs; `//text` becomes `// text`.
 //   * Blank lines collapsed; none after `{` or before `}`.
 //   * Block-comment continuation lines are re-aligned on their ` *`.
-class CodeFormatter
-{
+class CodeFormatter {
 public:
-    struct Options
-    {
+    struct Options {
         int indentWidth = 4;
         bool useTabs = false;
         int maxBlankLines = 1;
         bool normalizeSpacing = true; // commas, operators, keywords, braces
-        bool spaceArithmetic = true;  // a+b -> a + b (turn off for kebab-case idents)
+        bool spaceArithmetic = true; // a+b -> a + b (turn off for kebab-case idents)
         bool normalizeCommentSpacing = true;
         bool alignTrailingComments = true;
-        bool trimBlockEdges = true;     // no blank line after '{' / before '}'
+        bool trimBlockEdges = true; // no blank line after '{' / before '}'
         bool continuationIndent = true; // wrapped expressions get +1 level
-        bool indentCaseLabels = false;  // false: case/default align with switch
+        bool indentCaseLabels = false; // false: case/default align with switch
         bool ensureFinalNewline = true;
-        int commentGap = 2;      // spaces before a trailing comment
+        int commentGap = 2; // spaces before a trailing comment
         int maxAlignColumn = 72; // don't align comments past this column
     };
 
-    static std::string format(const std::string &source, const std::filesystem::path &path)
-    {
+    static std::string format(const std::string &source, const std::filesystem::path &path) {
         return format(source, path, Options{});
     }
 
     static std::string format(const std::string &source,
                               const std::filesystem::path &path,
-                              const Options &opt)
-    {
+                              const Options &opt) {
         const std::string ext = lowercase(path.extension().string());
         if (ext == ".log" || ext == ".txt" || ext == ".md")
             return normalizeNewlines(source);
@@ -59,7 +55,7 @@ public:
         std::vector<Line> lines;
         std::size_t idx = 0;
 
-        for (const std::string &raw : splitLines(source))
+        for (const std::string &raw: splitLines(source))
             lines.push_back(processLine(raw, idx++, st, opt, cppLike));
 
         if (opt.alignTrailingComments)
@@ -75,8 +71,7 @@ private:
 
     enum class TokType { Word, Number, Text, Op, Comment };
 
-    struct Tok
-    {
+    struct Tok {
         TokType type;
         std::string text;
         std::size_t begin;
@@ -86,30 +81,27 @@ private:
 
     enum class Kind { Blank, Code, CommentOnly, Verbatim };
 
-    struct Line
-    {
+    struct Line {
         Kind kind = Kind::Blank;
         int level = 0;
-        std::string code;    // Code: formatted code, without indentation or comment
+        std::string code; // Code: formatted code, without indentation or comment
         std::string comment; // Code: trailing comment / CommentOnly: the comment text
-        std::string text;    // Verbatim: emitted exactly as stored
+        std::string text; // Verbatim: emitted exactly as stored
         int commentColumn = 0;
     };
 
-    struct Bracket
-    {
+    struct Bracket {
         char ch;
         std::size_t line;
     };
 
-    struct State
-    {
-        bool inBlock = false;  // inside /* ... */
-        bool inMacro = false;  // inside a backslash-continued #define
-        int commentLevel = 0;  // level where the open block comment started
-        int pendingBody = 0;   // depth of braceless if/for/while/else bodies
+    struct State {
+        bool inBlock = false; // inside /* ... */
+        bool inMacro = false; // inside a backslash-continued #define
+        int commentLevel = 0; // level where the open block comment started
+        int pendingBody = 0; // depth of braceless if/for/while/else bodies
         bool contNext = false; // previous line ended with a binary operator
-        int headerDepth = -1;  // bracket depth of an in-progress control header
+        int headerDepth = -1; // bracket depth of an in-progress control header
         std::vector<Bracket> stack;
     };
 
@@ -117,16 +109,14 @@ private:
     // Small string helpers
     // ------------------------------------------------------------------
 
-    static std::string lowercase(std::string s)
-    {
+    static std::string lowercase(std::string s) {
         std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
             return static_cast<char>(std::tolower(c));
         });
         return s;
     }
 
-    static std::string trim(const std::string &s)
-    {
+    static std::string trim(const std::string &s) {
         std::size_t start = 0;
         while (start < s.size() && std::isspace(static_cast<unsigned char>(s[start])))
             ++start;
@@ -138,30 +128,27 @@ private:
         return s.substr(start, end - start);
     }
 
-    static std::string rtrim(const std::string &s)
-    {
+    static std::string rtrim(const std::string &s) {
         std::size_t end = s.size();
         while (end > 0 && std::isspace(static_cast<unsigned char>(s[end - 1])))
             --end;
         return s.substr(0, end);
     }
 
-    static std::string normalizeNewlines(const std::string &source)
-    {
+    static std::string normalizeNewlines(const std::string &source) {
         std::string out;
         out.reserve(source.size());
-        for (char ch : source) {
+        for (char ch: source) {
             if (ch != '\r')
                 out.push_back(ch);
         }
         return out;
     }
 
-    static std::vector<std::string> splitLines(const std::string &source)
-    {
+    static std::vector<std::string> splitLines(const std::string &source) {
         std::vector<std::string> lines;
         std::string current;
-        for (char ch : source) {
+        for (char ch: source) {
             if (ch == '\r')
                 continue;
             if (ch == '\n') {
@@ -175,27 +162,24 @@ private:
         return lines;
     }
 
-    static bool oneOf(const std::string &s, std::initializer_list<const char *> list)
-    {
-        for (const char *item : list) {
+    static bool oneOf(const std::string &s, std::initializer_list<const char *> list) {
+        for (const char *item: list) {
             if (s == item)
                 return true;
         }
         return false;
     }
 
-    static int displayWidth(const std::string &s)
-    {
+    static int displayWidth(const std::string &s) {
         int w = 0;
-        for (unsigned char c : s) {
+        for (unsigned char c: s) {
             if ((c & 0xC0) != 0x80)
                 ++w;
         }
         return w;
     }
 
-    static std::string indentString(int level, const Options &opt)
-    {
+    static std::string indentString(int level, const Options &opt) {
         if (level <= 0)
             return {};
         if (opt.useTabs)
@@ -203,8 +187,7 @@ private:
         return std::string(static_cast<std::size_t>(level * std::max(1, opt.indentWidth)), ' ');
     }
 
-    static std::string tidyLineComment(const std::string &c)
-    {
+    static std::string tidyLineComment(const std::string &c) {
         if (c.size() > 2 && c[0] == '/' && c[1] == '/'
             && std::isalnum(static_cast<unsigned char>(c[2])))
             return "// " + c.substr(2);
@@ -215,12 +198,13 @@ private:
     // Lexer (one line at a time; block-comment state carries over)
     // ------------------------------------------------------------------
 
-    static std::vector<Tok> lex(const std::string &s, bool &inBlock)
-    {
+    static std::vector<Tok> lex(const std::string &s, bool &inBlock) {
         static const char *const kOps3[] = {"<<=", ">>=", "...", "->*", "<=>"};
-        static const char *const kOps2[] = {"==", "!=", "<=", ">=", "&&", "||", "++", "--",
-                                            "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=",
-                                            "<<", ">>", "->", "::", "=>", ":="};
+        static const char *const kOps2[] = {
+            "==", "!=", "<=", ">=", "&&", "||", "++", "--",
+            "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=",
+            "<<", ">>", "->", "::", "=>", ":="
+        };
 
         std::vector<Tok> toks;
         const std::size_t n = s.size();
@@ -328,10 +312,10 @@ private:
                 std::size_t j = i + 1;
                 while (j < n) {
                     const char ch = s[j];
-                    if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_') {
+                    if (std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '_')
                         ++j;
-                    } else if ((ch == '+' || ch == '-') && !hex
-                               && (s[j - 1] == 'e' || s[j - 1] == 'E')) {
+                    else if ((ch == '+' || ch == '-') && !hex
+                             && (s[j - 1] == 'e' || s[j - 1] == 'E')) {
                         ++j;
                     } else if (ch == '\'' && j + 1 < n
                                && std::isalnum(static_cast<unsigned char>(s[j + 1]))) {
@@ -346,14 +330,14 @@ private:
             }
 
             std::size_t len = 1;
-            for (const char *op : kOps3) {
+            for (const char *op: kOps3) {
                 if (s.compare(i, 3, op) == 0) {
                     len = 3;
                     break;
                 }
             }
             if (len == 1) {
-                for (const char *op : kOps2) {
+                for (const char *op: kOps2) {
                     if (s.compare(i, 2, op) == 0) {
                         len = 2;
                         break;
@@ -375,90 +359,89 @@ private:
 
     static bool isCloser(const Tok &t) { return isOp(t, ")") || isOp(t, "]") || isOp(t, "}"); }
 
-    static bool isControlWord(const std::string &w)
-    {
+    static bool isControlWord(const std::string &w) {
         return oneOf(w, {"if", "for", "while", "else", "do"});
     }
 
-    static bool isPreserveWord(const std::string &w)
-    {
+    static bool isPreserveWord(const std::string &w) {
         return oneOf(w,
-                     {"return",
-                      "case",
-                      "else",
-                      "do",
-                      "and",
-                      "or",
-                      "not",
-                      "in",
-                      "is",
-                      "new",
-                      "delete",
-                      "throw",
-                      "await",
-                      "yield",
-                      "co_return",
-                      "co_await",
-                      "co_yield"});
+                     {
+                         "return",
+                         "case",
+                         "else",
+                         "do",
+                         "and",
+                         "or",
+                         "not",
+                         "in",
+                         "is",
+                         "new",
+                         "delete",
+                         "throw",
+                         "await",
+                         "yield",
+                         "co_return",
+                         "co_await",
+                         "co_yield"
+                     });
     }
 
-    static bool isSpacedOp(const std::string &s)
-    {
+    static bool isSpacedOp(const std::string &s) {
         return oneOf(s,
-                     {"==",
-                      "!=",
-                      "<=",
-                      ">=",
-                      "&&",
-                      "||",
-                      "=",
-                      "+=",
-                      "-=",
-                      "*=",
-                      "/=",
-                      "%=",
-                      "&=",
-                      "|=",
-                      "^=",
-                      "<<=",
-                      ">>="});
+                     {
+                         "==",
+                         "!=",
+                         "<=",
+                         ">=",
+                         "&&",
+                         "||",
+                         "=",
+                         "+=",
+                         "-=",
+                         "*=",
+                         "/=",
+                         "%=",
+                         "&=",
+                         "|=",
+                         "^=",
+                         "<<=",
+                         ">>="
+                     });
     }
 
     static bool isArith(const std::string &s) { return oneOf(s, {"+", "-", "/", "%"}); }
 
-    static bool isOperandBefore(const Tok &t, const std::string &op)
-    {
+    static bool isOperandBefore(const Tok &t, const std::string &op) {
         switch (t.type) {
-        case TokType::Number:
-        case TokType::Text:
-            return true;
-        case TokType::Word:
-            return !isPreserveWord(t.text);
-        case TokType::Op:
-            if (t.text == "]")
+            case TokType::Number:
+            case TokType::Text:
                 return true;
-            if (t.text == ")")
-                return op == "/" || op == "%"; // `(int)-1` stays untouched
-            return false;
-        default:
-            return false;
+            case TokType::Word:
+                return !isPreserveWord(t.text);
+            case TokType::Op:
+                if (t.text == "]")
+                    return true;
+                if (t.text == ")")
+                    return op == "/" || op == "%"; // `(int)-1` stays untouched
+                return false;
+            default:
+                return false;
         }
     }
 
-    static bool endsWithContinuation(const Tok &t)
-    {
+    static bool endsWithContinuation(const Tok &t) {
         return t.type == TokType::Op
-               && oneOf(t.text, {"&&", "||", "+",  "-",  "*",  "/",  "%",  "=",  "+=", "-=", "*=",
-                                 "/=", "%=", "|=", "&=", "^=", "==", "!=", "<<", "?",  "|",  ":="});
+               && oneOf(t.text, {
+                            "&&", "||", "+", "-", "*", "/", "%", "=", "+=", "-=", "*=",
+                            "/=", "%=", "|=", "&=", "^=", "==", "!=", "<<", "?", "|", ":="
+                        });
     }
 
-    static bool startsWithContinuation(const Tok &t)
-    {
+    static bool startsWithContinuation(const Tok &t) {
         return t.type == TokType::Op && oneOf(t.text, {"&&", "||", "?"});
     }
 
-    static bool isLabelLine(const std::string &firstWord, const Tok &last, const Options &opt)
-    {
+    static bool isLabelLine(const std::string &firstWord, const Tok &last, const Options &opt) {
         if (!isOp(last, ":"))
             return false;
         if (oneOf(firstWord, {"public", "private", "protected"}))
@@ -471,11 +454,10 @@ private:
     // ------------------------------------------------------------------
 
     // One indent level per *line* that left brackets open, so `foo(bar({` is one level.
-    static int levelOf(const std::vector<Bracket> &stack)
-    {
+    static int levelOf(const std::vector<Bracket> &stack) {
         int n = 0;
-        std::size_t last = static_cast<std::size_t>(-1);
-        for (const Bracket &b : stack) {
+        auto last = static_cast<std::size_t>(-1);
+        for (const Bracket &b: stack) {
             if (b.line != last) {
                 ++n;
                 last = b.line;
@@ -487,8 +469,7 @@ private:
     static void trackBrackets(const std::vector<Tok> &toks,
                               std::size_t from,
                               State &st,
-                              std::size_t idx)
-    {
+                              std::size_t idx) {
         for (std::size_t k = from; k < toks.size(); ++k) {
             const Tok &t = toks[k];
             if (t.type != TokType::Op || t.text.size() != 1)
@@ -506,8 +487,7 @@ private:
     // Token spacing
     // ------------------------------------------------------------------
 
-    static bool spaceBetween(const std::vector<Tok> &t, std::size_t k, const Options &opt)
-    {
+    static bool spaceBetween(const std::vector<Tok> &t, std::size_t k, const Options &opt) {
         const Tok &prev = t[k - 1];
         const Tok &cur = t[k];
         const Tok *next = k + 1 < t.size() ? &t[k + 1] : nullptr;
@@ -565,8 +545,7 @@ private:
         return keep;
     }
 
-    static std::string joinTokens(const std::vector<Tok> &toks, const Options &opt)
-    {
+    static std::string joinTokens(const std::vector<Tok> &toks, const Options &opt) {
         std::string out;
         for (std::size_t k = 0; k < toks.size(); ++k) {
             if (k > 0 && spaceBetween(toks, k, opt))
@@ -581,8 +560,7 @@ private:
     // ------------------------------------------------------------------
 
     static Line processLine(
-        const std::string &raw, std::size_t idx, State &st, const Options &opt, bool cppLike)
-    {
+        const std::string &raw, std::size_t idx, State &st, const Options &opt, bool cppLike) {
         Line line;
         const std::string trimmed = trim(raw);
 
@@ -655,8 +633,9 @@ private:
         const bool topIsBraceBefore = st.stack.empty() || st.stack.back().ch == '{';
 
         const Tok *first = lead < toks.size() ? &toks[lead] : nullptr;
-        const std::string firstWord = (first && first->type == TokType::Word) ? first->text
-                                                                              : std::string();
+        const std::string firstWord = (first && first->type == TokType::Word)
+                                          ? first->text
+                                          : std::string();
 
         int extra = 0;
         if (lead == 0 && !isOp(toks[0], "{")) {
@@ -693,8 +672,8 @@ private:
 
         if (becameHeader)
             ++st.pendingBody;
-        else if (!st.stack.empty() && st.stack.back().ch != '{')
-            ; // unclosed ( or [ : the statement continues, keep pending depth
+        else if (!st.stack.empty() && st.stack.back().ch != '{') {}
+        // unclosed ( or [ : the statement continues, keep pending depth
         else
             st.pendingBody = 0;
 
@@ -719,13 +698,11 @@ private:
 
     static bool hasTrailing(const Line &l) { return l.kind == Kind::Code && !l.comment.empty(); }
 
-    static int codeWidth(const Line &l, const Options &opt)
-    {
+    static int codeWidth(const Line &l, const Options &opt) {
         return l.level * std::max(1, opt.indentWidth) + displayWidth(l.code);
     }
 
-    static void alignComments(std::vector<Line> &lines, const Options &opt)
-    {
+    static void alignComments(std::vector<Line> &lines, const Options &opt) {
         std::size_t i = 0;
         while (i < lines.size()) {
             if (!hasTrailing(lines[i])) {
@@ -759,13 +736,12 @@ private:
     // Output
     // ------------------------------------------------------------------
 
-    static std::string render(const std::vector<Line> &lines, const Options &opt)
-    {
+    static std::string render(const std::vector<Line> &lines, const Options &opt) {
         std::string out;
         int pendingBlank = 0;
         const Line *prev = nullptr;
 
-        for (const Line &line : lines) {
+        for (const Line &line: lines) {
             if (line.kind == Kind::Blank) {
                 ++pendingBlank;
                 continue;
@@ -790,30 +766,30 @@ private:
             prev = &line;
 
             switch (line.kind) {
-            case Kind::Verbatim:
-                out += line.text;
-                break;
+                case Kind::Verbatim:
+                    out += line.text;
+                    break;
 
-            case Kind::CommentOnly:
-                out += indentString(line.level, opt);
-                out += line.comment;
-                break;
-
-            case Kind::Code: {
-                out += indentString(line.level, opt);
-                out += line.code;
-
-                if (!line.comment.empty()) {
-                    const int pad = std::max(opt.commentGap,
-                                             line.commentColumn - codeWidth(line, opt));
-                    out.append(static_cast<std::size_t>(pad), ' ');
+                case Kind::CommentOnly:
+                    out += indentString(line.level, opt);
                     out += line.comment;
-                }
-                break;
-            }
+                    break;
 
-            case Kind::Blank:
-                break;
+                case Kind::Code: {
+                    out += indentString(line.level, opt);
+                    out += line.code;
+
+                    if (!line.comment.empty()) {
+                        const int pad = std::max(opt.commentGap,
+                                                 line.commentColumn - codeWidth(line, opt));
+                        out.append(static_cast<std::size_t>(pad), ' ');
+                        out += line.comment;
+                    }
+                    break;
+                }
+
+                case Kind::Blank:
+                    break;
             }
 
             out.push_back('\n');
