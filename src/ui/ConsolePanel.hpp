@@ -456,14 +456,14 @@ private:
         const float btnHeight = ImGui::GetFrameHeight();
 
         if (quietButton("Clear")) {
-            state.clearLog();
+            state.clearActivity();
         }
 
         ImGui::SameLine(0.0f, 6.0f);
 
-        ImGui::BeginDisabled(state.consoleLog.empty() || window == nullptr);
+        ImGui::BeginDisabled(state.activityLog.empty() || window == nullptr);
         if (quietButton("Copy All")) {
-            glfwSetClipboardString(window, state.consoleLog.c_str());
+            glfwSetClipboardString(window, state.activityLog.c_str());
         }
         ImGui::EndDisabled();
 
@@ -542,11 +542,11 @@ private:
             ImGuiWindowFlags_HorizontalScrollbar
         );
 
-        const bool logChanged = state.consoleLog != previousLog;
+        const bool logChanged = state.activityLog != previousLog;
 
         std::string displayBuffer;
 
-        const std::string_view log(state.consoleLog);
+        const std::string_view log(state.activityLog);
         const std::string_view filter(searchQuery);
 
         std::size_t position = 0;
@@ -594,7 +594,7 @@ private:
         ImGui::PopStyleColor(2);
         ImGui::PopStyleVar();
 
-        previousLog = state.consoleLog;
+        previousLog = state.activityLog;
 
         ImGui::EndChild();
 

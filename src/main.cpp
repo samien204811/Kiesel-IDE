@@ -49,8 +49,7 @@ static constexpr const char *AVEREST_ENV = "AVEREST_PATH";
 // PROCESS RESULT
 // ============================================================
 
-struct CommandResult
-{
+struct CommandResult {
     int exitCode = -1;
     bool started = false;
     bool terminatedBySignal = false;
@@ -62,8 +61,7 @@ struct CommandResult
 // AVEREST EXECUTABLE DISCOVERY
 // ============================================================
 
-static fs::path findExistingFile(const fs::path &candidate)
-{
+static fs::path findExistingFile(const fs::path &candidate) {
     std::error_code ec;
     if (!candidate.empty() && fs::exists(candidate, ec) && fs::is_regular_file(candidate, ec)) {
         return fs::absolute(candidate, ec);
@@ -71,8 +69,7 @@ static fs::path findExistingFile(const fs::path &candidate)
     return {};
 }
 
-static fs::path findAverest()
-{
+static fs::path findAverest() {
 #if defined(__APPLE__)
     constexpr const char *kExeName = "AverestExe";
 #elif defined(_WIN32)
@@ -131,7 +128,7 @@ static fs::path findAverest()
     }
 #endif
 
-    for (const auto &p : candidates) {
+    for (const auto &p: candidates) {
         if (fs::path found = findExistingFile(p); !found.empty()) {
             return found;
         }
@@ -147,8 +144,7 @@ static fs::path findAverest()
 
 static CommandResult runProcess(const fs::path &workingDirectory,
                                 const fs::path &executable,
-                                const std::vector<std::string> &arguments)
-{
+                                const std::vector<std::string> &arguments) {
     CommandResult result;
 
     int pipeFD[2];
@@ -203,7 +199,7 @@ static CommandResult runProcess(const fs::path &workingDirectory,
 
         std::vector<std::string> argumentStorage = arguments;
 
-        for (auto &argument : argumentStorage)
+        for (auto &argument: argumentStorage)
             argv.push_back(argument.data());
 
         argv.push_back(nullptr);
@@ -264,8 +260,7 @@ static CommandResult runProcess(const fs::path &workingDirectory,
 // FILE UTILITIES
 // ============================================================
 
-static fs::path getCurrentFilePath(const AppState &state)
-{
+static fs::path getCurrentFilePath(const AppState &state) {
     if (state.currentFile.empty())
         return {};
 
@@ -277,8 +272,7 @@ static fs::path getCurrentFilePath(const AppState &state)
     return fs::weakly_canonical(file);
 }
 
-static std::string readFile(const fs::path &file)
-{
+static std::string readFile(const fs::path &file) {
     std::ifstream input(file, std::ios::binary);
 
     if (!input.is_open())
@@ -291,13 +285,11 @@ static std::string readFile(const fs::path &file)
     return stream.str();
 }
 
-static void refreshWorkspace(AppState &state)
-{
+static void refreshWorkspace(AppState &state) {
     state.workspaceFiles = FileManager::listFiles(state.workDir);
 }
 
-static bool saveEditor(AppState &state, TextEditor &editor)
-{
+static bool saveEditor(AppState &state, TextEditor &editor) {
     fs::path file = getCurrentFilePath(state);
 
     if (file.empty()) {
@@ -356,8 +348,7 @@ static bool saveEditor(AppState &state, TextEditor &editor)
 // AVER​​EST COMPILATION
 // ============================================================
 
-static bool compileQuartz(AppState &state, const fs::path &sourceFile)
-{
+static bool compileQuartz(AppState &state, const fs::path &sourceFile) {
     if (sourceFile.empty())
         return false;
 
@@ -378,11 +369,11 @@ static bool compileQuartz(AppState &state, const fs::path &sourceFile)
 
     if (result.exitCode != 0) {
         state.consoleLog += "\n[Kiesel] Compilation failed. Exit code: "
-                            + std::to_string(result.exitCode) + "\n";
+                + std::to_string(result.exitCode) + "\n";
 
         if (result.terminatedBySignal) {
             state.consoleLog += "[Kiesel] Compiler terminated by signal "
-                                + std::to_string(result.signalNumber) + "\n";
+                    + std::to_string(result.signalNumber) + "\n";
         }
 
         refreshWorkspace(state);
@@ -413,8 +404,7 @@ static bool compileQuartz(AppState &state, const fs::path &sourceFile)
 
 static void simulateCurrentFile(AppState &state,
                                 TextEditor &editor,
-                                int maxSteps = DEFAULT_SIMULATION_STEPS)
-{
+                                int maxSteps = DEFAULT_SIMULATION_STEPS) {
     fs::path sourceFile = getCurrentFilePath(state);
 
     if (sourceFile.empty()) {
@@ -484,8 +474,7 @@ static void simulateCurrentFile(AppState &state,
 // ============================================================
 static ImFont *gEditorFont = nullptr;
 
-static void updateEditorLanguage(const fs::path &file, TextEditor &editor)
-{
+static void updateEditorLanguage(const fs::path &file, TextEditor &editor) {
     const std::string extension = file.extension().string();
 
     if (extension == ".qrz") {
@@ -497,8 +486,7 @@ static void updateEditorLanguage(const fs::path &file, TextEditor &editor)
     }
 }
 
-int main()
-{
+int main() {
     // --------------------------------------------------------
     // GLFW INITIALIZATION
     // --------------------------------------------------------
@@ -552,8 +540,8 @@ int main()
     // ----------------------------------------------------
 
     ImFont *uiFont
-        = io.Fonts->AddFontFromFileTTF((assetPath / "fonts/Inter-Regular.ttf").string().c_str(),
-                                       16.0f);
+            = io.Fonts->AddFontFromFileTTF((assetPath / "fonts/Inter-Regular.ttf").string().c_str(),
+                                           16.0f);
 
     if (uiFont)
         io.FontDefault = uiFont;
@@ -579,8 +567,8 @@ int main()
     // ----------------------------------------------------
 
     gEditorFont = io.Fonts->AddFontFromFileTTF((assetPath / "fonts/JetBrainsMono-Regular.ttf")
-                                                   .string()
-                                                   .c_str(),
+                                               .string()
+                                               .c_str(),
                                                17.0f);
 
     // ----------------------------------------------------
@@ -662,7 +650,7 @@ int main()
 
     state.workspaceFiles = FileManager::listFiles(state.workDir);
 
-    for (const auto &file : state.workspaceFiles) {
+    for (const auto &file: state.workspaceFiles) {
         if (file.extension() == ".qrz") {
             state.currentFile = file;
             break;
@@ -670,9 +658,13 @@ int main()
     }
 
     state.consoleLog = "Kiesel IDE ready.\n"
-                       "Quartz / Averest 3.5.1.0\n"
-                       "F5: Compile and Simulate\n"
-                       "Select a .qrz file or create a new one.\n";
+            "Quartz / Averest 3.5.1.0\n"
+            "F5: Compile and Simulate\n"
+            "Select a .qrz file or create a new one.\n";
+
+    state.activityLog =
+            "KieselIDE ready\n"
+            "Quartz / Averest toolchain initialized\n";
 
     // --------------------------------------------------------
     // AVER​​EST DETECTION
@@ -681,6 +673,9 @@ int main()
     fs::path averest = findAverest();
 
     state.consoleLog += "[Kiesel] Averest executable: " + averest.string() + "\n";
+    state.appendActivity(
+        "[Info] Averest: " + averest.filename().string() + "\n"
+    );
 
     // --------------------------------------------------------
     // EDITOR INITIALIZATION
@@ -811,15 +806,17 @@ int main()
                 "\xef\x81\xbc", // Explorer
                 "\xef\x80\x82", // Search
                 "\xef\x84\xa6", // Source Control
-                "\xef\x86\x88"  // Debug
+                "\xef\x86\x88" // Debug
             };
 
             const char *tooltips[] = {"Explorer", "Search", "Source Control", "Run and Debug"};
 
-            const AppState::SidebarView views[] = {AppState::SidebarView::Explorer,
-                                                   AppState::SidebarView::Search,
-                                                   AppState::SidebarView::SourceControl,
-                                                   AppState::SidebarView::Debug};
+            const AppState::SidebarView views[] = {
+                AppState::SidebarView::Explorer,
+                AppState::SidebarView::Search,
+                AppState::SidebarView::SourceControl,
+                AppState::SidebarView::Debug
+            };
 
             for (int i = 0; i < 4; ++i) {
                 const bool active = state.activeSidebar == views[i];
@@ -848,8 +845,9 @@ int main()
                 if (active || hovered) {
                     draw->AddRectFilled(pos,
                                         ImVec2(pos.x + buttonSize, pos.y + height),
-                                        active ? IM_COL32(35, 54, 76, 255)
-                                               : IM_COL32(40, 45, 55, 180),
+                                        active
+                                            ? IM_COL32(35, 54, 76, 255)
+                                            : IM_COL32(40, 45, 55, 180),
                                         7.0f);
                 }
 
@@ -923,7 +921,7 @@ int main()
                                                  minimumConsoleHeight,
                                                  std::max(minimumConsoleHeight,
                                                           workspaceHeight - minimumEditorHeight
-                                                              - splitterHeight));
+                                                          - splitterHeight));
 
             editorHeight = workspaceHeight - state.bottomPanelHeight - splitterHeight;
         }
@@ -1000,9 +998,10 @@ int main()
             const bool isAifs = (ext == ".aifs");
 
             if (!currentFile.empty() && (isQuartz || isAifs)) {
-                const fs::path aifsFile = isAifs ? currentFile
-                                                 : (currentFile.parent_path()
-                                                    / (currentFile.stem().string() + ".aifs"));
+                const fs::path aifsFile = isAifs
+                                              ? currentFile
+                                              : (currentFile.parent_path()
+                                                 / (currentFile.stem().string() + ".aifs"));
 
                 AIFSVisualizerPanel::render(state, aifsFile);
             } else {
@@ -1037,7 +1036,7 @@ int main()
                                                      minimumConsoleHeight,
                                                      std::max(minimumConsoleHeight,
                                                               workspaceHeight - minimumEditorHeight
-                                                                  - splitterHeight));
+                                                              - splitterHeight));
             }
 
             ImDrawList *draw = ImGui::GetWindowDrawList();
@@ -1045,8 +1044,10 @@ int main()
             const ImVec2 min = ImGui::GetItemRectMin();
             const ImVec2 max = ImGui::GetItemRectMax();
 
-            const ImU32 splitterColor = active    ? IM_COL32(80, 165, 245, 255)
-                                        : hovered ? IM_COL32(100, 145, 190, 220)
+            const ImU32 splitterColor = active
+                                            ? IM_COL32(80, 165, 245, 255)
+                                            : hovered
+                                                  ? IM_COL32(100, 145, 190, 220)
                                                   : IM_COL32(55, 65, 80, 180);
 
             // Horizontal divider.

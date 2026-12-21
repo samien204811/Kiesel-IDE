@@ -10,8 +10,7 @@
 #include <string>
 #include <vector>
 
-struct AppState
-{
+struct AppState {
     using Path = std::filesystem::path;
 
     // ========================================================
@@ -27,6 +26,7 @@ struct AppState
     // ========================================================
 
     std::string consoleLog;
+    std::string activityLog;
     int simSteps = 10;
 
     kiesel::AverestToolchain toolchain;
@@ -84,8 +84,7 @@ struct AppState
 
     void clearLog() { consoleLog.clear(); }
 
-    void logNoActiveQrzOnce()
-    {
+    void logNoActiveQrzOnce() {
         if (!loggedNoActiveQrz) {
             appendLog("[Info] No active .qrz file selected.\n");
             loggedNoActiveQrz = true;
@@ -94,12 +93,19 @@ struct AppState
 
     void resetNoActiveQrzLog() { loggedNoActiveQrz = false; }
 
+    void appendActivity(const std::string &msg) {
+        activityLog += msg;
+    }
+
+    void clearActivity() {
+        activityLog.clear();
+    }
+
     // ========================================================
     // FILE STATE
     // ========================================================
 
-    bool hasActiveFile() const
-    {
+    bool hasActiveFile() const {
         return !currentFile.empty() && std::filesystem::exists(currentFile);
     }
 
@@ -107,8 +113,7 @@ struct AppState
 
     bool hasActiveAifs() const { return hasActiveFile() && currentFile.extension() == ".aifs"; }
 
-    bool hasWorkspace() const
-    {
+    bool hasWorkspace() const {
         return !workDir.empty() && std::filesystem::exists(workDir)
                && std::filesystem::is_directory(workDir);
     }
@@ -117,33 +122,28 @@ struct AppState
     // SIMULATION STATE
     // ========================================================
 
-    bool hasSimulation() const
-    {
+    bool hasSimulation() const {
         return simulation.has_value() && simulation->success && !simulation->trace.empty();
     }
 
-    void resetSimulation()
-    {
+    void resetSimulation() {
         simulation.reset();
         currentFrame = 0;
     }
 
-    void previousFrame()
-    {
+    void previousFrame() {
         if (hasSimulation() && currentFrame > 0)
             --currentFrame;
     }
 
-    void nextFrame()
-    {
+    void nextFrame() {
         if (hasSimulation() && currentFrame + 1 < simulation->trace.size())
             ++currentFrame;
     }
 
     void firstFrame() { currentFrame = 0; }
 
-    void lastFrame()
-    {
+    void lastFrame() {
         if (hasSimulation())
             currentFrame = simulation->trace.size() - 1;
     }
