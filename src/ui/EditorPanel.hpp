@@ -5,6 +5,7 @@
 #include "TextEditor.h"
 #include "imgui.h"
 #include "FindReplaceOverlay.hpp"
+#include "XRayProbe.hpp"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -21,6 +22,7 @@ public:
                        float height,
                        ImFont *editorFont) {
         static FindReplaceOverlay::State findReplaceState;
+        static XRayProbe::State xrayState;
 
         constexpr float statusBarHeight = 27.0f;
         height = std::max(height, statusBarHeight + 48.0f);
@@ -28,87 +30,11 @@ public:
         constexpr ImGuiWindowFlags kStickyFlags = ImGuiWindowFlags_NoScrollbar
                                                   | ImGuiWindowFlags_NoScrollWithMouse;
 
+        pushTheme();
+
         ImGui::BeginChild("EditorPane", ImVec2(0, height), false, kStickyFlags);
 
         const bool hasFile = !state.currentFile.empty();
-
-        const std::string filename = hasFile
-                                         ? state.currentFile.filename().string()
-                                         : "No file open";
-        // // =================================================
-        // // EDITOR HEADER
-        // // =================================================
-
-        // ImGui::BeginChild("EditorHeader", ImVec2(0, 52), false);
-
-        // // Filename
-        // ImGui::SetCursorPos(ImVec2(12, 8));
-
-        // ImGui::AlignTextToFramePadding();
-
-        // if (hasFile) {
-        //     ImGui::TextColored(ImVec4(0.85f, 0.88f, 0.94f, 1.0f), "%s", filename.c_str());
-        // } else {
-        //     ImGui::TextDisabled("%s", filename.c_str());
-        // }
-
-        // // Editing actions
-        // const float buttonWidth = 34.0f;
-        // const float spacing = 5.0f;
-        // const float totalWidth = buttonWidth * 3 + spacing * 2;
-
-        // ImGui::SameLine(ImGui::GetWindowWidth() - totalWidth - 12.0f);
-
-        // ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7, 5));
-
-        // ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(spacing, 4));
-
-        // if (ImGui::SmallButton("Copy"))
-        //     editor.Copy();
-
-        // ImGui::SameLine();
-
-        // if (ImGui::SmallButton("Paste"))
-        //     pasteFromClipboard(editor, window);
-
-        // ImGui::SameLine();
-
-        // if (ImGui::SmallButton("All"))
-        //     editor.SelectAll();
-
-        // ImGui::PopStyleVar(2);
-
-        // // File breadcrumb
-        // ImGui::SetCursorPos(ImVec2(12, 32));
-
-        // if (hasFile) {
-        //     const std::string rootName = state.workDir.filename().empty()
-        //                                      ? state.workDir.string()
-        //                                      : state.workDir.filename().string();
-
-        //     ImGui::TextDisabled("%s", rootName.c_str());
-
-        //     const auto relativePath = state.currentFile.lexically_relative(state.workDir);
-
-        //     for (const auto &part : relativePath) {
-        //         ImGui::SameLine();
-
-        //         ImGui::TextDisabled("/");
-
-        //         ImGui::SameLine();
-
-        //         const std::string component = part.string();
-
-        //         if (part == relativePath.filename())
-        //             ImGui::Text("%s", component.c_str());
-        //         else
-        //             ImGui::TextDisabled("%s", component.c_str());
-        //     }
-        // } else {
-        //     ImGui::TextDisabled("Kiesel Workspace");
-        // }
-
-        // ImGui::EndChild();
 
         // =================================================
         // EDITOR
@@ -124,7 +50,7 @@ public:
         // =========================================================
 
         static bool completionOpen = false;
-        static bool suppressCompletion = false; // true after accept/escape, until the user types
+        static bool suppressCompletion = false;
         static int completionSelection = 0;
         static std::string completionPrefix;
         static std::string completionLanguage;
@@ -138,8 +64,6 @@ public:
             completionSelection = 0;
         };
 
-        // Build completion words from the active language definition.
-        // Rebuilt if the language changes (e.g. you open a different file type).
         {
             const auto &language = editor.GetLanguageDefinition();
 
@@ -167,8 +91,7 @@ public:
         // =========================================================
 
         const bool completionUp = completionOpen && ImGui::IsKeyPressed(ImGuiKey_UpArrow, false);
-        const bool completionDown = completionOpen
-                                    && ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
+        const bool completionDown = completionOpen && ImGui::IsKeyPressed(ImGuiKey_DownArrow, false);
         const bool completionEnter = completionOpen && ImGui::IsKeyPressed(ImGuiKey_Enter, false);
         const bool completionEscape = completionOpen && ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 
@@ -176,6 +99,15 @@ public:
                                             || completionEscape;
 
         const bool keyboardWasEnabled = editor.IsHandleKeyboardInputsEnabled();
+
+        // Reset X-Ray state when switching files
+        static std::filesystem::path lastXRayFile;
+        if (state.currentFile != lastXRayFile) {
+            lastXRayFile = state.currentFile;
+            const bool wasEnabled = xrayState.enabled;
+            xrayState = {};
+            xrayState.enabled = wasEnabled;
+        }
 
         if (interceptCompletionKey)
             editor.SetHandleKeyboardInputs(false);
@@ -188,10 +120,14 @@ public:
         if (interceptCompletionKey)
             editor.SetHandleKeyboardInputs(keyboardWasEnabled);
 
-        // Real typing/deleting re-enables suggestions. Our own InsertText/Cut
-        // happen after Render, so their changed flag is reset by the next Render
-        // and never reaches this check.
-        if (editor.IsTextChanged())
+        const bool textChanged = editor.IsTextChanged();
+        if (xrayState.enabled) {
+            const std::string currentSource = editor.GetText();
+            XRayProbe::update(xrayState, currentSource, textChanged, state.currentFile);
+            XRayProbe::renderInlineAnnotations(xrayState, editor, editorFont);
+        }
+
+        if (textChanged)
             suppressCompletion = false;
 
         // =========================================================
@@ -211,8 +147,7 @@ public:
             }
 
             editor.SetSelection(TextEditor::Coordinates(cursor.mLine, (int) start), cursor);
-
-            editor.Cut(); // see note 3 below about the clipboard
+            editor.Cut();
             editor.InsertText(word);
 
             suppressCompletion = true;
@@ -269,7 +204,6 @@ public:
                 completionMatches.clear();
 
                 for (const auto &word: completionWords) {
-                    // word.size() > prefix.size() skips the exact word already typed
                     if (word.size() > prefix.size() && word.compare(0, prefix.size(), prefix) == 0)
                         completionMatches.push_back(word);
                 }
@@ -286,7 +220,7 @@ public:
         }
 
         // =========================================================
-        // RENDER AUTOCOMPLETE POPUP (foreground draw list, keyboard only)
+        // RENDER AUTOCOMPLETE POPUP
         // =========================================================
 
         if (completionOpen && !completionMatches.empty()) {
@@ -308,10 +242,12 @@ public:
                 width = std::max(width, ImGui::CalcTextSize(m.c_str()).x);
             width += 16.0f;
 
-            dl->AddRectFilled(pos,
-                              ImVec2(pos.x + width, pos.y + shown * rowH + 8.0f),
-                              IM_COL32(30, 32, 40, 250),
-                              4.0f);
+            const ImVec2 end(pos.x + width, pos.y + shown * rowH + 8.0f);
+            for (int k = 4; k > 0; --k)
+                dl->AddRectFilled(ImVec2(pos.x - k, pos.y - k + 3.0f), ImVec2(end.x + k, end.y + k + 3.0f),
+                                  IM_COL32(0, 0, 0, 22), 8.0f + k);
+            dl->AddRectFilled(pos, end, IM_COL32(30, 32, 40, 250), 8.0f);
+            dl->AddRect(pos, end, IM_COL32(255, 255, 255, 30), 8.0f);
 
             for (int i = 0; i < shown; ++i) {
                 const int index = first + i;
@@ -390,7 +326,7 @@ public:
             }
         }
 
-        ImGui::EndChild();
+        ImGui::EndChild(); // EditorSurface
 
         // =================================================
         // EDITOR STATUS BAR (STICKY FOOTER)
@@ -436,15 +372,129 @@ public:
         ImGui::SetCursorPosY(textY);
         ImGui::TextDisabled("%d lines", editor.GetTotalLines());
 
-        ImGui::EndChild();
+        ImGui::SameLine(0.0f, 16.0f);
+        ImGui::SetCursorPosY(textY - 4.0f);
+
+        const bool on = xrayState.enabled;
+        const char *icon = on ? "\xef\x81\xae" : "\xef\x81\xb0"; // fa-eye / fa-eye-slash
+        const char *label = on ? "X-RAY LIVE" : "X-Ray";
+        const std::string pillText = std::string(icon) + "  " + label;
+
+        const ImVec2 pillPad(10.0f, 3.0f);
+        const ImVec2 textSz = ImGui::CalcTextSize(pillText.c_str());
+        const ImVec2 pillSize(textSz.x + pillPad.x * 2.0f + (on ? 12.0f : 0.0f),
+                              std::max(19.0f, textSz.y + pillPad.y * 2.0f));
+
+        const ImVec2 p0 = ImGui::GetCursorScreenPos();
+        const ImVec2 p1(p0.x + pillSize.x, p0.y + pillSize.y);
+        const float radius = pillSize.y * 0.5f;
+
+        if (ImGui::InvisibleButton("##XRayPill", pillSize)) {
+            xrayState.enabled = !on;
+            if (xrayState.enabled)
+                XRayProbe::triggerNow(xrayState, editor.GetText(), state.currentFile);
+        }
+
+        const bool hovered = ImGui::IsItemHovered();
+        const float pulse = on
+                                ? (0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 6.0f))
+                                : 0.0f;
+
+        ImDrawList *pillDraw = ImGui::GetWindowDrawList();
+        pillDraw->PushClipRect(p0, p1, true);
+
+        if (on) {
+            pillDraw->AddRectFilledMultiColor(
+                p0, p1,
+                IM_COL32(42, 92, 225, 255),
+                IM_COL32(78, 138, 255, 255),
+                IM_COL32(56, 108, 240, 255),
+                IM_COL32(30, 66, 185, 255)
+            );
+        } else {
+            pillDraw->AddRectFilled(
+                p0, p1,
+                hovered ? IM_COL32(36, 46, 68, 255) : IM_COL32(24, 30, 44, 255),
+                radius
+            );
+        }
+
+        const ImVec2 txtPos(p0.x + pillPad.x, p0.y + (pillSize.y - textSz.y) * 0.5f);
+        pillDraw->AddText(txtPos,
+                          on ? IM_COL32(245, 250, 255, 255) : IM_COL32(175, 190, 215, 235),
+                          pillText.c_str());
+
+        if (on) {
+            const float r = 3.2f + 1.1f * pulse;
+            const ImVec2 dotCenter(p1.x - pillPad.x * 0.75f, (p0.y + p1.y) * 0.5f);
+            pillDraw->AddCircleFilled(dotCenter, r, IM_COL32(160, 235, 255, 255));
+        }
+        pillDraw->PopClipRect();
+
+        if (on) {
+            pillDraw->AddRect(
+                ImVec2(p0.x - 1.5f, p0.y - 1.5f),
+                ImVec2(p1.x + 1.5f, p1.y + 1.5f),
+                IM_COL32(115, 170, 255, static_cast<int>(90 + 95 * pulse)),
+                radius + 1.5f, 0, 1.5f
+            );
+            pillDraw->AddRect(p0, p1, IM_COL32(165, 205, 255, 210), radius, 0, 1.2f);
+        } else {
+            pillDraw->AddRect(
+                p0, p1,
+                hovered ? IM_COL32(110, 155, 235, 180) : IM_COL32(70, 86, 118, 130),
+                radius
+            );
+        }
+
+        if (hovered) {
+            ImGui::SetTooltip("%s", on
+                                        ? "Disable live X-Ray inline trace & time-travel scrubber"
+                                        : "Enable live X-Ray inline trace & time-travel scrubber");
+        }
+
+        if (xrayState.enabled) {
+            if (xrayState.hasResult && !xrayState.result.trace.empty()) {
+                const int stepCount = std::min(10, static_cast<int>(xrayState.result.trace.size()));
+                const int last = std::max(0, stepCount - 1);
+                int frame = xrayState.scrubFrame < 0
+                                ? last
+                                : std::clamp(xrayState.scrubFrame, 0, last);
+                int step1 = frame + 1;
+
+                char fmt[32];
+                std::snprintf(fmt, sizeof(fmt), "t=%%d / %d", stepCount);
+
+                ImGui::SameLine();
+                ImGui::SetCursorPosY(textY - 2.0f);
+                ImGui::SetNextItemWidth(175.0f);
+                if (ImGui::SliderInt("##XRayScrub", &step1, 1, stepCount, fmt)) {
+                    xrayState.scrubFrame = step1 - 1;
+                }
+            }
+
+            ImGui::SameLine();
+            ImGui::SetCursorPosY(textY);
+            ImGui::TextDisabled("%s%s", xrayState.statusText.c_str(),
+                                xrayState.stale ? "  (out of date: save and compile)" : "");
+        }
+
+        ImGui::EndChild(); // EditorStatusBar
 
         ImGui::EndChild(); // EditorPane
+        popTheme();
     }
 
 private:
-    // =====================================================
-    // SAVE
-    // =====================================================
+    static void pushTheme() {
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_GrabRounding, 6.0f);
+    }
+
+    static void popTheme() {
+        ImGui::PopStyleVar(3);
+    }
 
     static void saveFile(const AppState &state, TextEditor &editor) {
         if (state.currentFile.empty())
@@ -452,10 +502,6 @@ private:
 
         FileManager::writeFile(state.currentFile, editor.GetText());
     }
-
-    // =====================================================
-    // CLIPBOARD
-    // =====================================================
 
     static void pasteFromClipboard(TextEditor &editor, GLFWwindow *window) {
         if (!window)
