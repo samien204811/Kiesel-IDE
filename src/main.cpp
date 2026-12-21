@@ -3,6 +3,7 @@
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
+#include "ui/ToolbarPanel.hpp"
 
 #include "AIFSLanguage.hpp"
 #include "AppIcon.hpp"
@@ -14,7 +15,6 @@
 #include "simulator/AIFSSimulator.hpp"
 #include "ui/ConsolePanel.hpp"
 #include "ui/EditorPanel.hpp"
-#include "ui/ToolbarPanel.hpp"
 #include "ui/WorkspacePanel.hpp"
 
 #include <GLFW/glfw3.h>
@@ -481,6 +481,35 @@ static void updateEditorLanguage(const fs::path &file, TextEditor &editor) {
     }
 }
 
+static void handleSaveShortcut(AppState &state, TextEditor &editor, GLFWwindow *window = nullptr) {
+    if (state.currentFile.empty())
+        return;
+
+    bool saveChord = false;
+
+#if defined(IMGUI_VERSION_NUM) && IMGUI_VERSION_NUM >= 18900
+    saveChord = ImGui::IsKeyChordPressed(ImGuiMod_Super | ImGuiKey_S);
+#else
+    ImGuiIO &io = ImGui::GetIO();
+    saveChord = io.KeySuper && ImGui::IsKeyPressed(ImGuiKey_S, false);
+#endif
+
+    if (!saveChord && window != nullptr) {
+        static bool prevSaveDown = false;
+        const bool superDown =
+                glfwGetKey(window, GLFW_KEY_LEFT_SUPER) == GLFW_PRESS ||
+                glfwGetKey(window, GLFW_KEY_RIGHT_SUPER) == GLFW_PRESS;
+        const bool sDown = glfwGetKey(window, GLFW_KEY_S) == GLFW_PRESS;
+        const bool saveDown = superDown && sDown;
+        saveChord = saveDown && !prevSaveDown;
+        prevSaveDown = saveDown;
+    }
+
+    if (saveChord) {
+        ToolbarPanel::requestSave();
+    }
+}
+
 int main() {
     // --------------------------------------------------------
     // GLFW INITIALIZATION
@@ -737,6 +766,7 @@ int main() {
     // --------------------------------------------------------
 
     while (!glfwWindowShouldClose(window)) {
+        handleSaveShortcut(state, editor);
         glfwPollEvents();
 
         // ----------------------------------------------------

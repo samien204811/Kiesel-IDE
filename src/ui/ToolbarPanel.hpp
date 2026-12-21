@@ -12,6 +12,35 @@
 
 class ToolbarPanel {
 public:
+    // ----------------------------------------------------
+    // SAVE
+    // ----------------------------------------------------
+
+    static void requestSave() { saveRequestedFlag() = true; }
+
+    static void saveFile(AppState &state, TextEditor &editor) {
+        if (state.currentFile.empty()) {
+            state.appendLog("[Error] No file selected.\n");
+            return;
+        }
+
+        const std::string contents = CodeFormatter::format(editor.GetText(), state.currentFile);
+
+        const bool ok = FileManager::writeFile(state.currentFile, contents);
+
+        if (!ok) {
+            state.appendLog("[Error] Failed to save file.\n");
+            return;
+        }
+
+        // Refresh editor with formatted contents
+        editor.SetText(contents);
+
+        state.workspaceFiles = FileManager::listFiles(state.workDir);
+
+        state.appendLog("[Saved] " + state.currentFile.filename().string() + " (formatted)\n");
+    }
+
     static void render(AppState &state, TextEditor &editor) {
         const bool hasFile = !state.currentFile.empty();
         const std::string ext = hasFile ? state.currentFile.extension().string() : std::string();
@@ -54,17 +83,30 @@ public:
         // FILE OPERATIONS
         // ------------------------------------------------
 
+        static double saveFlashUntil = 0.0;
+
+        if (saveRequestedFlag()) {
+            saveRequestedFlag() = false;
+            if (hasFile) {
+                saveFile(state, editor);
+                saveFlashUntil = ImGui::GetTime() + 0.14;
+            }
+        }
+
+        const bool saveVisualActive = ImGui::GetTime() < saveFlashUntil;
+
         iconButton(
             "Save",
             "\xef\x83\x87",
-            false,
+            saveVisualActive,
             hasFile ? "Save File (⌘S)" : "No Active File",
             [&]() {
-                if (hasFile)
+                if (hasFile) {
                     saveFile(state, editor);
+                    saveFlashUntil = ImGui::GetTime() + 0.14;
+                }
             },
             !hasFile);
-
         ImGui::SameLine(0.0f, kItemGap);
 
         separator();
@@ -215,6 +257,11 @@ public:
     }
 
 private:
+    static bool &saveRequestedFlag() {
+        static bool requested = false;
+        return requested;
+    }
+
     // ----------------------------------------------------
     // LAYOUT + STYLE CONSTANTS
     // ----------------------------------------------------
@@ -237,10 +284,12 @@ private:
     static ImVec4 tint(const ImVec4 &c, float amount) {
         const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
         const float target = luma < 0.5f ? 1.0f : 0.0f;
-        return {c.x + (target - c.x) * amount,
-                      c.y + (target - c.y) * amount,
-                      c.z + (target - c.z) * amount,
-                      c.w};
+        return {
+            c.x + (target - c.x) * amount,
+            c.y + (target - c.y) * amount,
+            c.z + (target - c.z) * amount,
+            c.w
+        };
     }
 
     // ----------------------------------------------------
@@ -371,32 +420,6 @@ private:
         ImGui::SameLine(0.0f, kItemGap);
     }
 
-    // ----------------------------------------------------
-    // SAVE
-    // ----------------------------------------------------
-
-    static void saveFile(AppState &state, TextEditor &editor) {
-        if (state.currentFile.empty()) {
-            state.appendLog("[Error] No file selected.\n");
-            return;
-        }
-
-        const std::string contents = CodeFormatter::format(editor.GetText(), state.currentFile);
-
-        const bool ok = FileManager::writeFile(state.currentFile, contents);
-
-        if (!ok) {
-            state.appendLog("[Error] Failed to save file.\n");
-            return;
-        }
-
-        // Refresh editor with formatted contents
-        editor.SetText(contents);
-
-        state.workspaceFiles = FileManager::listFiles(state.workDir);
-
-        state.appendLog("[Saved] " + state.currentFile.filename().string() + " (formatted)\n");
-    }
 
     // ----------------------------------------------------
     // COMPILE
