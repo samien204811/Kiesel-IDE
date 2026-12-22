@@ -29,6 +29,12 @@ private:
         if (ext == ".log")
             return "\xef\x85\x9c"; // file-lines
 
+        if (ext == ".dot")
+            return "\xef\x95\x82"; // project-diagram (Font Awesome Free)
+
+        if (ext == ".png")
+            return "\xef\x87\x85"; // file-image
+
         return "\xef\x85\x9b"; // file
     }
 
@@ -54,6 +60,12 @@ private:
 
         if (ext == ".cpp" || ext == ".hpp" || ext == ".h")
             return {0.35f, 0.80f, 0.65f, 1.0f};
+
+        if (ext == ".dot" || ext == ".dpn")
+            return {0.36f, 0.58f, 0.98f, 1.0f}; // royal-blue accent for graph artifacts
+
+        if (ext == ".png")
+            return {0.95f, 0.72f, 0.35f, 1.0f}; // warm amber so rendered PNGs stand out
 
         return ImGui::GetStyleColorVec4(ImGuiCol_Text);
     }
@@ -347,7 +359,7 @@ private:
             const std::string ext = lowercase(path.extension().string());
 
             // Explicitly preserve .qrz source modules; only purge generated cache artifacts.
-            if (ext == ".qrz" || (ext != ".aifs" && ext != ".log" && ext != ".dot"))
+            if (ext == ".qrz" || (ext != ".aifs" && ext != ".log" && ext != ".dot" && ext != ".png"))
                 continue;
 
             if (isSelected(state, path)) {

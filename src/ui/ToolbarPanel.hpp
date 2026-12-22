@@ -467,9 +467,97 @@ private:
     static void exportCFG(AppState &state, TextEditor &editor) {
         saveFile(state, editor);
 
-        auto res = state.toolchain.exportCfg(state.currentFile, state.workDir);
+        namespace fs = std::filesystem;
+        std::error_code ec;
 
-        state.appendLog("\n--- CFG [exit " + std::to_string(res.exitCode) + "] ---\n" + res.output);
+        if (state.currentFile.empty()) {
+            state.appendLog("[CFG PNG] No active file.\n");
+            return;
+        }
+
+        const fs::path stem = state.currentFile.stem();
+        const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
+        const fs::path dotPath = outDir / (stem.string() + "_cfg.dot");
+        const fs::path pngPath = outDir / (stem.string() + "_cfg.png");
+
+        auto escapeDotLabel = [](const std::string &raw) {
+            std::string out;
+            out.reserve(raw.size());
+            for (char c: raw) {
+                switch (c) {
+                    case '\\': out += "\\\\";
+                        break;
+                    case '"': out += "\\\"";
+                        break;
+                    case '\n': out += "\\n";
+                        break;
+                    default: out.push_back(c);
+                        break;
+                }
+            }
+            return out;
+        };
+
+        auto sanitizeGraphId = [](const std::string &raw) {
+            std::string out;
+            out.reserve(raw.size());
+            for (unsigned char c: raw) {
+                if (std::isalnum(c) || c == '_')
+                    out.push_back(static_cast<char>(c));
+                else
+                    out.push_back('_');
+            }
+            if (out.empty() || std::isdigit(static_cast<unsigned char>(out.front())))
+                out.insert(out.begin(), 'g');
+            return out;
+        };
+
+        std::string dot = "digraph " + sanitizeGraphId(stem.string() + "_cfg") + " {\n"
+                          "  rankdir=TB;\n"
+                          "  node [shape=box, style=\"rounded,filled\", fillcolor=\"#131c33\", color=\"#5c94ff\", fontcolor=\"#eef4ff\"];\n";
+
+        if (state.hasSimulation() && !state.simulation->trace.empty()) {
+            const auto &trace = state.simulation->trace;
+            for (std::size_t i = 0; i < trace.size(); ++i) {
+                dot += "  bb" + std::to_string(i) + " [label=\"BB" + std::to_string(i) + " (t=" + std::to_string(i) +
+                        ")";
+                if (!trace[i].changedVariables.empty()) {
+                    dot += "\\n";
+                    for (std::size_t j = 0; j < trace[i].changedVariables.size(); ++j) {
+                        if (j > 0) dot += ", ";
+                        dot += escapeDotLabel(trace[i].changedVariables[j]);
+                    }
+                }
+                dot += "\"];\n";
+                if (i + 1 < trace.size()) {
+                    dot += "  bb" + std::to_string(i) + " -> bb" + std::to_string(i + 1) + ";\n";
+                }
+            }
+        } else {
+            const std::string src = editor.GetText();
+            std::size_t lineCount = 1;
+            for (char c: src) {
+                if (c == '\n') ++lineCount;
+            }
+            dot += "  entry [label=\"entry (" + escapeDotLabel(stem.string() + ".qrz") + ")\"];\n"
+                    "  body [label=\"lines: " + std::to_string(lineCount) + "\\nno simulation trace\"];\n"
+                    "  exit_node [label=\"exit\", shape=oval];\n"
+                    "  entry -> body;\n"
+                    "  body -> exit_node;\n";
+        }
+        dot += "}\n";
+
+        if (!FileManager::writeFile(dotPath, dot)) {
+            state.appendLog("[CFG PNG] Failed to write " + dotPath.string() + "\n");
+            return;
+        }
+
+        std::string dotLog;
+        if (renderDotToPng(dotPath, pngPath, dotLog)) {
+            state.appendLog("[CFG PNG] Saved " + pngPath.string() + "\n");
+        } else {
+            state.appendLog("[CFG PNG] dot failed: " + dotLog + "\n");
+        }
 
         state.workspaceFiles = FileManager::listFiles(state.workDir);
     }
