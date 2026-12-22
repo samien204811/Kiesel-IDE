@@ -347,7 +347,7 @@ private:
             const std::string ext = lowercase(path.extension().string());
 
             // Explicitly preserve .qrz source modules; only purge generated cache artifacts.
-            if (ext == ".qrz" || (ext != ".aifs" && ext != ".log"))
+            if (ext == ".qrz" || (ext != ".aifs" && ext != ".log" && ext != ".dot"))
                 continue;
 
             if (isSelected(state, path)) {

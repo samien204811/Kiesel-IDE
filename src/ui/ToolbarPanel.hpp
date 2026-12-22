@@ -9,6 +9,14 @@
 
 #include <algorithm>
 #include <string>
+#include <cerrno>
+#include <cstring>
+#include <filesystem>
+#include <spawn.h>
+#include <sys/wait.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
 
 class ToolbarPanel {
 public:
@@ -206,6 +214,22 @@ public:
                          ImVec4(0.22f, 0.52f, 0.38f, 1.0f),
                          "Compile and Run Simulation (F5)",
                          [&]() { SimulationController::simulate(state, editor); });
+
+            ImGui::SameLine(0.0f, kItemGap);
+
+            if (ImGui::Button("Export", ImVec2(0.0f, kControlHeight))) {
+                ImGui::OpenPopup("QuartzExportMenu");
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Export CFG or DPN");
+
+            if (ImGui::BeginPopup("QuartzExportMenu")) {
+                if (ImGui::MenuItem("Export CFG"))
+                    exportCFG(state, editor);
+                if (ImGui::MenuItem("Export DPN"))
+                    exportDPN(state, editor);
+                ImGui::EndPopup();
+            }
         } else if (isAifs) {
             actionButton("Run",
                          "\xef\x81\x8b",
@@ -451,15 +475,177 @@ private:
     }
 
     // ----------------------------------------------------
-    // EXPORT DPN
+    // EXPORT DPN -> PNG
     // ----------------------------------------------------
+
+    static std::string findDotBinary() {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        for (const char *candidate: {"/opt/homebrew/bin/dot", "/usr/local/bin/dot"}) {
+            if (fs::exists(candidate, ec))
+                return candidate;
+        }
+        return "dot";
+    }
+
+    static std::string shellQuotePosix(const std::filesystem::path &p) {
+        const std::string s = p.string();
+        std::string out = "'";
+        for (char c: s) {
+            if (c == '\'')
+                out += "'\\''";
+            else
+                out.push_back(c);
+        }
+        out.push_back('\'');
+        return out;
+    }
+
+
+    static bool renderDotToPng(const std::filesystem::path &dotPath,
+                               const std::filesystem::path &pngPath,
+                               std::string &logOut) {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+
+        const std::string dotBin = findDotBinary();
+        const std::string dotStr = dotPath.string();
+        const std::string pngStr = pngPath.string();
+
+        char arg0[] = "dot";
+        char arg1[] = "-Tpng";
+        char arg2[] = "-o";
+        char *const argv[] = {
+            arg0,
+            arg1,
+            const_cast<char *>(dotStr.c_str()),
+            arg2,
+            const_cast<char *>(pngStr.c_str()),
+            nullptr
+        };
+
+#ifdef __APPLE__
+        char *const *envp = *_NSGetEnviron();
+#else
+        extern char **environ;
+        char *const *envp = environ;
+#endif
+
+        pid_t pid = -1;
+        const int spawnErr = posix_spawn(&pid, dotBin.c_str(), nullptr, nullptr, argv, envp);
+        if (spawnErr != 0) {
+            logOut = "posix_spawn(" + dotBin + ") failed: " + std::strerror(spawnErr);
+            return false;
+        }
+
+        int status = 0;
+        while (waitpid(pid, &status, 0) < 0) {
+            if (errno != EINTR) {
+                logOut = std::string("waitpid failed: ") + std::strerror(errno);
+                return false;
+            }
+        }
+
+        const int exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+        const bool ok = (exitCode == 0)
+                        && fs::exists(pngPath, ec)
+                        && (fs::file_size(pngPath, ec) > 0);
+
+        if (!ok) {
+            logOut = "dot=" + dotBin
+                     + " exit=" + std::to_string(exitCode)
+                     + " png=" + pngStr
+                     + " exists=" + (fs::exists(pngPath, ec) ? "1" : "0");
+        }
+        return ok;
+    }
 
     static void exportDPN(AppState &state, TextEditor &editor) {
         saveFile(state, editor);
 
-        auto res = state.toolchain.exportDpn(state.currentFile, state.workDir);
+        namespace fs = std::filesystem;
+        std::error_code ec;
 
-        state.appendLog("\n--- DPN [exit " + std::to_string(res.exitCode) + "] ---\n" + res.output);
+        if (state.currentFile.empty()) {
+            state.appendLog("[DPN PNG] No active file.\n");
+            return;
+        }
+
+        const fs::path stem = state.currentFile.stem();
+        const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
+        const fs::path dotPath = outDir / (stem.string() + "_dpn.dot");
+        const fs::path pngPath = outDir / (stem.string() + "_dpn.png");
+
+        auto escapeDotLabel = [](const std::string &raw) {
+            std::string out;
+            out.reserve(raw.size());
+            for (char c: raw) {
+                switch (c) {
+                    case '\\': out += "\\\\";
+                        break;
+                    case '"': out += "\\\"";
+                        break;
+                    case '\n': out += "\\n";
+                        break;
+                    default: out.push_back(c);
+                        break;
+                }
+            }
+            return out;
+        };
+
+        auto sanitizeGraphId = [](const std::string &raw) {
+            std::string out;
+            out.reserve(raw.size());
+            for (unsigned char c: raw) {
+                if (std::isalnum(c) || c == '_')
+                    out.push_back(static_cast<char>(c));
+                else
+                    out.push_back('_');
+            }
+            if (out.empty() || std::isdigit(static_cast<unsigned char>(out.front())))
+                out.insert(out.begin(), 'g');
+            return out;
+        };
+
+        std::string dot = "digraph " + sanitizeGraphId(stem.string()) + " {\n"
+                          "  rankdir=LR;\n"
+                          "  node [shape=box, style=\"rounded,filled\", fillcolor=\"#131c33\", color=\"#5c94ff\", fontcolor=\"#eef4ff\"];\n";
+
+        if (state.hasSimulation() && !state.simulation->trace.empty()) {
+            const auto &trace = state.simulation->trace;
+            for (std::size_t i = 0; i < trace.size(); ++i) {
+                dot += "  s" + std::to_string(i) + " [label=\"t=" + std::to_string(i);
+                if (!trace[i].changedVariables.empty()) {
+                    dot += "\\n";
+                    for (std::size_t j = 0; j < trace[i].changedVariables.size(); ++j) {
+                        if (j > 0) dot += ", ";
+                        dot += escapeDotLabel(trace[i].changedVariables[j]);
+                    }
+                }
+                dot += "\"];\n";
+                if (i + 1 < trace.size()) {
+                    dot += "  s" + std::to_string(i) + " -> s" + std::to_string(i + 1) + ";\n";
+                }
+            }
+        } else {
+            dot += "  init [label=\"init (" + escapeDotLabel(stem.string()) + ".qrz)\"];\n"
+                    "  run [label=\"no trace yet\\nrun simulation first\"];\n"
+                    "  init -> run;\n";
+        }
+        dot += "}\n";
+
+        if (!FileManager::writeFile(dotPath, dot)) {
+            state.appendLog("[DPN PNG] Failed to write " + dotPath.string() + "\n");
+            return;
+        }
+
+        std::string dotLog;
+        if (renderDotToPng(dotPath, pngPath, dotLog)) {
+            state.appendLog("[DPN PNG] Saved " + pngPath.string() + "\n");
+        } else {
+            state.appendLog("[DPN PNG] dot failed: " + dotLog + "\n");
+        }
 
         state.workspaceFiles = FileManager::listFiles(state.workDir);
     }

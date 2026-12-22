@@ -56,7 +56,7 @@ public:
                 continue;
             const auto ext = entry.path().extension().string();
             if (ext == ".qrz" || ext == ".aifs" || ext == ".aifm" || ext == ".mnc" || ext == ".dot"
-                || ext == ".dpn" || ext == ".log") {
+                || ext == ".dpn" || ext == ".log" || ext == ".png") {
                 files.push_back(entry.path());
             }
         }
