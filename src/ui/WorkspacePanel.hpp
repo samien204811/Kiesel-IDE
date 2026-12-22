@@ -11,6 +11,13 @@
 #include <filesystem>
 #include <string>
 
+#ifdef __APPLE__
+#include <crt_externs.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <cerrno>
+#endif
+
 class WorkspacePanel {
 private:
     // ----------------------------------------------------
@@ -231,6 +238,29 @@ private:
         }
     }
 
+#ifdef __APPLE__
+    static void revealInFinder(AppState &state, const std::filesystem::path &path) {
+        // No shell, so spaces and quotes in filenames are safe
+        const std::string full = std::filesystem::absolute(path).string();
+        char cmd[] = "open";
+        char flag[] = "-R"; // reveal and select the file
+        char *const argv[] = {cmd, flag, const_cast<char *>(full.c_str()), nullptr};
+
+        pid_t pid = -1;
+        int status = 0;
+        bool ok = posix_spawn(&pid, "/usr/bin/open", nullptr, nullptr, argv, *_NSGetEnviron()) == 0;
+        if (ok) {
+            pid_t done;
+            do {
+                done = waitpid(pid, &status, 0);
+            } while (done < 0 && errno == EINTR);
+            ok = done == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        }
+        if (!ok)
+            state.appendLog("[Error] Could not reveal " + path.filename().string() + "\n");
+    }
+#endif
+
     static void renderFileRow(AppState &state,
                               TextEditor &editor,
                               const std::filesystem::path &path,
@@ -294,6 +324,11 @@ private:
                 std::copy_n(name.data(), copyLen, rs.buffer.data());
                 rs.openRequested = true;
             }
+#ifdef __APPLE__
+            if (ImGui::MenuItem("Reveal in Finder")) {
+                revealInFinder(state, path);
+            }
+#endif
             ImGui::EndPopup();
         }
 

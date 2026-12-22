@@ -16,6 +16,7 @@
 #include <sys/wait.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
+#include "GraphStyle.hpp"
 #endif
 
 class ToolbarPanel {
@@ -512,40 +513,10 @@ private:
             return out;
         };
 
-        std::string dot = "digraph " + sanitizeGraphId(stem.string() + "_cfg") + " {\n"
-                          "  rankdir=TB;\n"
-                          "  node [shape=box, style=\"rounded,filled\", fillcolor=\"#131c33\", color=\"#5c94ff\", fontcolor=\"#eef4ff\"];\n";
-
-        if (state.hasSimulation() && !state.simulation->trace.empty()) {
-            const auto &trace = state.simulation->trace;
-            for (std::size_t i = 0; i < trace.size(); ++i) {
-                dot += "  bb" + std::to_string(i) + " [label=\"BB" + std::to_string(i) + " (t=" + std::to_string(i) +
-                        ")";
-                if (!trace[i].changedVariables.empty()) {
-                    dot += "\\n";
-                    for (std::size_t j = 0; j < trace[i].changedVariables.size(); ++j) {
-                        if (j > 0) dot += ", ";
-                        dot += escapeDotLabel(trace[i].changedVariables[j]);
-                    }
-                }
-                dot += "\"];\n";
-                if (i + 1 < trace.size()) {
-                    dot += "  bb" + std::to_string(i) + " -> bb" + std::to_string(i + 1) + ";\n";
-                }
-            }
-        } else {
-            const std::string src = editor.GetText();
-            std::size_t lineCount = 1;
-            for (char c: src) {
-                if (c == '\n') ++lineCount;
-            }
-            dot += "  entry [label=\"entry (" + escapeDotLabel(stem.string() + ".qrz") + ")\"];\n"
-                    "  body [label=\"lines: " + std::to_string(lineCount) + "\\nno simulation trace\"];\n"
-                    "  exit_node [label=\"exit\", shape=oval];\n"
-                    "  entry -> body;\n"
-                    "  body -> exit_node;\n";
-        }
-        dot += "}\n";
+        const std::string dot = graphstyle::build(
+            stem.string() + "  ·  Execution Flow",
+            state.hasSimulation() ? &state.simulation->trace : nullptr,
+            "BB");
 
         if (!FileManager::writeFile(dotPath, dot)) {
             state.appendLog("[CFG PNG] Failed to write " + dotPath.string() + "\n");
@@ -696,32 +667,10 @@ private:
             return out;
         };
 
-        std::string dot = "digraph " + sanitizeGraphId(stem.string()) + " {\n"
-                          "  rankdir=LR;\n"
-                          "  node [shape=box, style=\"rounded,filled\", fillcolor=\"#131c33\", color=\"#5c94ff\", fontcolor=\"#eef4ff\"];\n";
-
-        if (state.hasSimulation() && !state.simulation->trace.empty()) {
-            const auto &trace = state.simulation->trace;
-            for (std::size_t i = 0; i < trace.size(); ++i) {
-                dot += "  s" + std::to_string(i) + " [label=\"t=" + std::to_string(i);
-                if (!trace[i].changedVariables.empty()) {
-                    dot += "\\n";
-                    for (std::size_t j = 0; j < trace[i].changedVariables.size(); ++j) {
-                        if (j > 0) dot += ", ";
-                        dot += escapeDotLabel(trace[i].changedVariables[j]);
-                    }
-                }
-                dot += "\"];\n";
-                if (i + 1 < trace.size()) {
-                    dot += "  s" + std::to_string(i) + " -> s" + std::to_string(i + 1) + ";\n";
-                }
-            }
-        } else {
-            dot += "  init [label=\"init (" + escapeDotLabel(stem.string()) + ".qrz)\"];\n"
-                    "  run [label=\"no trace yet\\nrun simulation first\"];\n"
-                    "  init -> run;\n";
-        }
-        dot += "}\n";
+        const std::string dot = graphstyle::build(
+            stem.string() + "  ·  DPN Trace",
+            state.hasSimulation() ? &state.simulation->trace : nullptr,
+            "t=");
 
         if (!FileManager::writeFile(dotPath, dot)) {
             state.appendLog("[DPN PNG] Failed to write " + dotPath.string() + "\n");
