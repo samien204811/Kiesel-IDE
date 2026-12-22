@@ -2,23 +2,18 @@
 
 #include "AppState.hpp"
 #include "imgui.h"
-#include "imgui_internal.h"
 
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <sstream>
 #include <string>
 #include <vector>
 
-class ProblemsPanel
-{
+class ProblemsPanel {
 public:
-    static void render(AppState &state)
-    {
+    static void render(AppState &state) {
         ImGui::Text("PROBLEMS");
         ImGui::Separator();
 
@@ -30,7 +25,7 @@ public:
         std::size_t errors = 0;
         std::size_t warnings = 0;
 
-        for (const auto &p : all) {
+        for (const auto &p: all) {
             if (p.severity == Severity::Error)
                 ++errors;
             else
@@ -84,7 +79,7 @@ public:
         if (ImGui::BeginTable("ProblemsTable",
                               3,
                               ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH
-                                  | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp,
+                              | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp,
                               ImVec2(0.0f, 0.0f))) {
             ImGui::TableSetupColumn("##severity", ImGuiTableColumnFlags_WidthFixed, 24.0f);
 
@@ -115,11 +110,11 @@ public:
                     const ImVec2 pos = ImGui::GetCursorScreenPos();
 
                     ImGui::GetWindowDrawList()
-                        ->AddCircleFilled(ImVec2(pos.x + 7.0f,
-                                                 pos.y + ImGui::GetTextLineHeight() * 0.5f),
-                                          4.0f,
-                                          ImGui::ColorConvertFloat4ToU32(color),
-                                          12);
+                            ->AddCircleFilled(ImVec2(pos.x + 7.0f,
+                                                     pos.y + ImGui::GetTextLineHeight() * 0.5f),
+                                              4.0f,
+                                              ImGui::ColorConvertFloat4ToU32(color),
+                                              12);
 
                     // Message
                     ImGui::TableNextColumn();
@@ -127,7 +122,7 @@ public:
                     if (ImGui::Selectable(p.message.c_str(),
                                           selected == id,
                                           ImGuiSelectableFlags_SpanAllColumns
-                                              | ImGuiSelectableFlags_AllowDoubleClick)) {
+                                          | ImGuiSelectableFlags_AllowDoubleClick)) {
                         selected = id;
 
                         if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -158,8 +153,7 @@ public:
 private:
     enum class Severity { Error, Warning };
 
-    struct Problem
-    {
+    struct Problem {
         Severity severity = Severity::Error;
 
         std::string file;
@@ -170,20 +164,19 @@ private:
         std::size_t logLine = 0;
         bool hasLocation = false;
     };
+
     // ----------------------------------------------------
     // PROBLEMS: parsing helpers
     // ----------------------------------------------------
 
-    static std::string lowered(std::string s)
-    {
-        for (char &c : s)
+    static std::string lowered(std::string s) {
+        for (char &c: s)
             c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 
         return s;
     }
 
-    static std::string trimmed(const std::string &s)
-    {
+    static std::string trimmed(const std::string &s) {
         const auto a = s.find_first_not_of(" \t\r\n");
 
         if (a == std::string::npos)
@@ -192,8 +185,7 @@ private:
         return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
     }
 
-    static std::string stripAnsi(const std::string &s)
-    {
+    static std::string stripAnsi(const std::string &s) {
         std::string out;
 
         for (std::size_t i = 0; i < s.size(); ++i) {
@@ -213,8 +205,7 @@ private:
     }
 
     // Parse: src/main.cpp:12:5
-    static void parseGnuLocation(std::string loc, Problem &p)
-    {
+    static void parseGnuLocation(std::string loc, Problem &p) {
         auto peel = [&loc](int &value) {
             const auto pos = loc.rfind(':');
 
@@ -248,8 +239,7 @@ private:
     }
 
     // Parse: src/main.cpp(12,5)
-    static void parseMsvcLocation(const std::string &loc, Problem &p)
-    {
+    static void parseMsvcLocation(const std::string &loc, Problem &p) {
         const auto open = loc.rfind('(');
 
         if (open == std::string::npos || loc.back() != ')') {
@@ -273,8 +263,7 @@ private:
             p.column = c;
     }
 
-    static int numberAfter(const std::string &low, const char *key)
-    {
+    static int numberAfter(const std::string &low, const char *key) {
         const auto pos = low.find(key);
 
         if (pos == std::string::npos)
@@ -288,8 +277,7 @@ private:
         return std::atoi(low.c_str() + i);
     }
 
-    static bool parseAverestLocation(const std::string &line, int &lineNumber, int &columnNumber)
-    {
+    static bool parseAverestLocation(const std::string &line, int &lineNumber, int &columnNumber) {
         const std::string low = lowered(line);
 
         if (low.find("between line") == std::string::npos)
@@ -311,8 +299,7 @@ private:
     // PROBLEMS: diagnostic recognition
     // ----------------------------------------------------
 
-    static bool parseProblemLine(const std::string &rawLine, std::size_t logLine, Problem &out)
-    {
+    static bool parseProblemLine(const std::string &rawLine, std::size_t logLine, Problem &out) {
         const std::string line = trimmed(stripAnsi(rawLine));
 
         if (line.empty())
@@ -323,19 +310,20 @@ private:
         out = Problem{};
         out.logLine = logLine;
 
-        struct Key
-        {
+        struct Key {
             const char *text;
             Severity severity;
         };
 
         // 1. GCC / Clang
         // file.cpp:12:5: error: message
-        static const Key gnu[] = {{": fatal error:", Severity::Error},
-                                  {": error:", Severity::Error},
-                                  {": warning:", Severity::Warning}};
+        static const Key gnu[] = {
+            {": fatal error:", Severity::Error},
+            {": error:", Severity::Error},
+            {": warning:", Severity::Warning}
+        };
 
-        for (const Key &k : gnu) {
+        for (const Key &k: gnu) {
             const auto pos = low.find(k.text);
 
             if (pos != std::string::npos && pos > 0) {
@@ -351,11 +339,13 @@ private:
 
         // 2. MSVC
         // file.cpp(12,5): error C2065: message
-        static const Key msvc[] = {{"): fatal error ", Severity::Error},
-                                   {"): error ", Severity::Error},
-                                   {"): warning ", Severity::Warning}};
+        static const Key msvc[] = {
+            {"): fatal error ", Severity::Error},
+            {"): error ", Severity::Error},
+            {"): warning ", Severity::Warning}
+        };
 
-        for (const Key &k : msvc) {
+        for (const Key &k: msvc) {
             const auto pos = low.find(k.text);
 
             if (pos != std::string::npos) {
@@ -373,15 +363,17 @@ private:
         // Error: message
         // [ERROR] message
         // Warning - message
-        static const Key tagged[] = {{"error", Severity::Error},
-                                     {"fatal", Severity::Error},
-                                     {"exception", Severity::Error},
-                                     {"warning", Severity::Warning},
-                                     {"warn", Severity::Warning}};
+        static const Key tagged[] = {
+            {"error", Severity::Error},
+            {"fatal", Severity::Error},
+            {"exception", Severity::Error},
+            {"warning", Severity::Warning},
+            {"warn", Severity::Warning}
+        };
 
         const std::size_t start = low[0] == '[' ? 1 : 0;
 
-        for (const Key &k : tagged) {
+        for (const Key &k: tagged) {
             const std::size_t len = std::string(k.text).size();
 
             if (low.compare(start, len, k.text) != 0)
@@ -423,7 +415,7 @@ private:
         // Quartz parser error: unexpected token at line 4, column 7
         static const Key embedded[] = {{"error:", Severity::Error}, {"warning:", Severity::Warning}};
 
-        for (const Key &k : embedded) {
+        for (const Key &k: embedded) {
             if (low.find(k.text) != std::string::npos) {
                 out.severity = k.severity;
                 out.message = line;
@@ -437,12 +429,12 @@ private:
 
         return false;
     }
+
     // ----------------------------------------------------
     // PROBLEMS: collect and cache diagnostics
     // ----------------------------------------------------
 
-    static const std::vector<Problem> &collectProblems(const std::string &log)
-    {
+    static const std::vector<Problem> &collectProblems(const std::string &log) {
         static std::vector<Problem> problems;
         static std::string cachedLog;
 
@@ -483,16 +475,16 @@ private:
     // PROBLEMS: format source locations
     // ----------------------------------------------------
 
-    static std::string locationText(const Problem &p, bool fullPath)
-    {
+    static std::string locationText(const Problem &p, bool fullPath) {
         std::string text = p.file.empty()
                                ? std::string()
-                               : (fullPath ? p.file
-                                           : std::filesystem::path(p.file).filename().string());
+                               : (fullPath
+                                      ? p.file
+                                      : std::filesystem::path(p.file).filename().string());
 
         if (p.hasLocation || p.line > 0) {
             if (!text.empty())
-                text += ":";
+                text += ':';
             else
                 text = "line ";
 

@@ -431,7 +431,7 @@ private:
             ImGui::TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch, 1.0f);
             ImGui::TableHeadersRow();
 
-            for (const auto &variable : result.variables) {
+            for (const auto &variable: result.variables) {
                 auto current = selected.state.values.find(variable.name);
                 if (current == selected.state.values.end())
                     continue;
@@ -454,7 +454,7 @@ private:
                 ImGui::TableNextRow();
                 if (changed) {
                     ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1,
-                                            IM_COL32(42, 92, 225, 42));
+                                           IM_COL32(42, 92, 225, 42));
                 }
 
                 ImGui::TableSetColumnIndex(0);
@@ -473,11 +473,11 @@ private:
                 {
                     const ImVec2 pos = ImGui::GetCursorScreenPos();
                     ImGui::GetWindowDrawList()
-                        ->AddCircleFilled(ImVec2(pos.x + 4.0f,
-                                                 pos.y + ImGui::GetTextLineHeight() * 0.5f),
-                                          3.5f,
-                                          u32(changed ? positive() : textColor(0.25f)),
-                                          12);
+                            ->AddCircleFilled(ImVec2(pos.x + 4.0f,
+                                                     pos.y + ImGui::GetTextLineHeight() * 0.5f),
+                                              3.5f,
+                                              u32(changed ? positive() : textColor(0.25f)),
+                                              12);
                     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 16.0f);
                 }
                 if (changed)
@@ -498,7 +498,7 @@ private:
         ImGui::TextDisabled("Changed variables: %zu", selected.changedVariables.size());
         const float rightEdge = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x - kPad;
 
-        for (const auto &name : selected.changedVariables) {
+        for (const auto &name: selected.changedVariables) {
             const float chipWidth = ImGui::CalcTextSize(name.c_str()).x + 18.0f;
             ImGui::SameLine(0.0f, 10.0f);
             if (ImGui::GetCursorScreenPos().x + chipWidth > rightEdge)
@@ -506,10 +506,10 @@ private:
 
             const ImVec2 pos = ImGui::GetCursorScreenPos();
             ImGui::GetWindowDrawList()
-                ->AddCircleFilled(ImVec2(pos.x + 4.0f, pos.y + ImGui::GetTextLineHeight() * 0.5f),
-                                  3.0f,
-                                  u32(positive()),
-                                  12);
+                    ->AddCircleFilled(ImVec2(pos.x + 4.0f, pos.y + ImGui::GetTextLineHeight() * 0.5f),
+                                      3.0f,
+                                      u32(positive()),
+                                      12);
             ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 14.0f);
             ImGui::TextColored(positive(), "%s", name.c_str());
         }
@@ -621,7 +621,7 @@ private:
             for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
                 const std::string_view line = matchingLines[static_cast<size_t>(i)];
                 ImGui::TextColored(consoleLineColor(line), "%.*s",
-                                     static_cast<int>(line.size()), line.data());
+                                   static_cast<int>(line.size()), line.data());
             }
         }
 

@@ -672,7 +672,8 @@ private:
 
         if (becameHeader)
             ++st.pendingBody;
-        else if (!st.stack.empty() && st.stack.back().ch != '{') {}
+        else if (!st.stack.empty() && st.stack.back().ch != '{') {
+        }
         // unclosed ( or [ : the statement continues, keep pending depth
         else
             st.pendingBody = 0;

@@ -21,14 +21,14 @@ namespace graphstyle {
     // A rounded card: coloured header, then one row per changed variable
     inline std::string card(const std::string &id, const std::string &header,
                             const std::string &rows, const std::string &accent) {
-        return "  " + id + " [label=<<TABLE BORDER=\"2\" COLOR=\"" + accent +
+        return "  " + id + R"( [label=<<TABLE BORDER="2" COLOR=")" + accent +
                "\" BGCOLOR=\"#101B45\" STYLE=\"ROUNDED\" CELLBORDER=\"0\" CELLSPACING=\"0\" CELLPADDING=\"6\" WIDTH=\"170\">"
                "<TR><TD COLSPAN=\"2\"><FONT POINT-SIZE=\"14\" COLOR=\"" + accent + "\"><B>" +
                html(header) + "</B></FONT></TD></TR><HR/>" + rows + "</TABLE>>];\n";
     }
 
     inline std::string note(const std::string &text) {
-        return "<TR><TD COLSPAN=\"2\"><FONT COLOR=\"#7F95CC\">" + html(text) + "</FONT></TD></TR>";
+        return R"(<TR><TD COLSPAN="2"><FONT COLOR="#7F95CC">)" + html(text) + "</FONT></TD></TR>";
     }
 
     template<class Trace>
@@ -56,8 +56,8 @@ namespace graphstyle {
                 const std::string value = it != frame.state.values.end()
                                               ? kiesel::sim::valueToString(it->second)
                                               : "?";
-                rows += "<TR><TD ALIGN=\"LEFT\" WIDTH=\"75\"><FONT COLOR=\"#A9BCF0\">" + html(name) +
-                        "</FONT></TD><TD ALIGN=\"RIGHT\" WIDTH=\"75\"><B>" + html(value) + "</B></TD></TR>";
+                rows += R"(<TR><TD ALIGN="LEFT" WIDTH="75"><FONT COLOR="#A9BCF0">)" + html(name) +
+                        R"(</FONT></TD><TD ALIGN="RIGHT" WIDTH="75"><B>)" + html(value) + "</B></TD></TR>";
             }
             if (rows.empty())
                 rows = note("no change");

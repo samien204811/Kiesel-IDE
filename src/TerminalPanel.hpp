@@ -4,8 +4,6 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cstdio>
-#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <mutex>
@@ -23,12 +21,10 @@
 #include <unistd.h>
 #endif
 
-class TerminalPanel
-{
+class TerminalPanel {
 public:
     // Optional: point the terminal at your project folder
-    static void setWorkingDirectory(const std::filesystem::path &dir)
-    {
+    static void setWorkingDirectory(const std::filesystem::path &dir) {
         auto &t = get();
         std::error_code ec;
         if (std::filesystem::is_directory(dir, ec))
@@ -37,8 +33,7 @@ public:
 
     static void shutdown() { get().stop(true); }
 
-    static void render()
-    {
+    static void render() {
         auto &t = get();
 
         // ---- header: working directory + actions ----
@@ -110,7 +105,7 @@ public:
                                                 t.input,
                                                 sizeof(t.input),
                                                 ImGuiInputTextFlags_EnterReturnsTrue
-                                                    | ImGuiInputTextFlags_CallbackHistory,
+                                                | ImGuiInputTextFlags_CallbackHistory,
                                                 &TerminalPanel::historyCallback,
                                                 &t);
         ImGui::EndDisabled();
@@ -133,8 +128,7 @@ public:
 private:
     enum class Kind { Input, Output, Info, Error };
 
-    struct Line
-    {
+    struct Line {
         Kind kind;
         std::string text;
     };
@@ -154,14 +148,12 @@ private:
     bool focusInput = true;
     bool cancelled = false;
 
-    static TerminalPanel &get()
-    {
+    static TerminalPanel &get() {
         static TerminalPanel instance;
         return instance;
     }
 
-    TerminalPanel()
-    {
+    TerminalPanel() {
         push(Kind::Info, "Integrated terminal. Commands run in the system shell.");
         push(Kind::Info,
              "Built-ins: cd, clear.  Up/Down: history.  Stop: cancel a running command.");
@@ -173,8 +165,7 @@ private:
     // OUTPUT BUFFER
     // ----------------------------------------------------
 
-    void push(Kind kind, std::string text)
-    {
+    void push(Kind kind, std::string text) {
         std::lock_guard<std::mutex> lock(mutex);
         lines.push_back({kind, std::move(text)});
         while (lines.size() > kMaxLines)
@@ -182,20 +173,18 @@ private:
         scrollToBottom = true;
     }
 
-    void clear()
-    {
+    void clear() {
         std::lock_guard<std::mutex> lock(mutex);
         lines.clear();
     }
 
     // Remove ANSI colour / cursor sequences, normalise tabs and carriage returns
-    static std::string clean(const std::string &raw)
-    {
+    static std::string clean(const std::string &raw) {
         std::string out;
         out.reserve(raw.size());
 
         for (std::size_t i = 0; i < raw.size(); ++i) {
-            const unsigned char c = static_cast<unsigned char>(raw[i]);
+            const auto c = static_cast<unsigned char>(raw[i]);
 
             if (c == 0x1b && i + 1 < raw.size()) {
                 if (raw[i + 1] == '[') {
@@ -227,8 +216,7 @@ private:
     }
 
     // Feed raw bytes from the child; emits complete lines, keeps the remainder
-    void feed(std::string &pending, const char *data, std::size_t size)
-    {
+    void feed(std::string &pending, const char *data, std::size_t size) {
         pending.append(data, size);
 
         std::size_t newline;
@@ -238,8 +226,7 @@ private:
         }
     }
 
-    void flush(std::string &pending)
-    {
+    void flush(std::string &pending) {
         if (!pending.empty())
             push(Kind::Output, clean(pending));
         pending.clear();
@@ -249,8 +236,7 @@ private:
     // COMMANDS
     // ----------------------------------------------------
 
-    void submit(const std::string &raw)
-    {
+    void submit(const std::string &raw) {
         std::string command = raw;
         command.erase(0, command.find_first_not_of(" \t"));
         command.erase(command.find_last_not_of(" \t") + 1);
@@ -279,8 +265,7 @@ private:
         worker = std::thread(&TerminalPanel::runCommand, this, command, cwd);
     }
 
-    void changeDirectory(std::string target)
-    {
+    void changeDirectory(std::string target) {
         target.erase(0, target.find_first_not_of(" \t"));
         target.erase(target.find_last_not_of(" \t") + 1);
 
@@ -309,8 +294,7 @@ private:
             push(Kind::Error, "cd: no such directory: " + target);
     }
 
-    void stop(bool wait)
-    {
+    void stop(bool wait) {
         cancelled = true;
 #ifndef _WIN32
         const int pid = childPid.load();
@@ -321,8 +305,7 @@ private:
             worker.join();
     }
 
-    void runCommand(std::string command, std::filesystem::path dir)
-    {
+    void runCommand(const std::string &command, const std::filesystem::path &dir) {
         std::string pending;
         int code = 0;
 
@@ -421,8 +404,7 @@ private:
     // HISTORY (Up / Down arrows)
     // ----------------------------------------------------
 
-    static int historyCallback(ImGuiInputTextCallbackData *data)
-    {
+    static int historyCallback(ImGuiInputTextCallbackData *data) {
         auto *t = static_cast<TerminalPanel *>(data->UserData);
 
         if (data->EventFlag != ImGuiInputTextFlags_CallbackHistory || t->history.empty())

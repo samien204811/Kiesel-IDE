@@ -3,7 +3,6 @@
 #include "Toolchain.hpp"
 #include "simulator/AIFSSimulator.hpp"
 
-#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <optional>

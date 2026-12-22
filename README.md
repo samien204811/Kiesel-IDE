@@ -21,18 +21,23 @@
 
 ## ✨ Overview
 
-**KieselIDE** is a C++ desktop IDE that brings Quartz development, compilation, AIFS simulation, and debugging into one integrated environment.
+**KieselIDE** is a C++ desktop IDE that brings Quartz development, compilation, AIFS simulation, and debugging into one
+integrated environment.
 
-Built with **Dear ImGui, GLFW, and OpenGL**, it combines a dedicated Quartz source editor, workspace management, compiler integration, and a native AIFS simulation engine.
+Built with **Dear ImGui, GLFW, and OpenGL**, it combines a dedicated Quartz source editor, workspace management,
+compiler integration, and a native AIFS simulation engine.
 
-It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an independent compiler infrastructure being developed to progressively replace external language-processing dependencies.
+It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an independent compiler infrastructure
+being developed to progressively replace external language-processing dependencies.
 
 <div align="center">
 <img src="assets/pipeline.svg" alt="Workflow: Quartz source, compilation, AIFS, native simulator, debugging" width="100%"/>
 </div>
 
 > [!NOTE]
-> Averest currently handles Quartz-to-AIFS compilation, while KieselIDE uses its **own native simulator** to execute the generated AIFS representation. The long-term goal is a workflow that is entirely maintainable within the Kiesel ecosystem.
+> Averest currently handles Quartz-to-AIFS compilation, while KieselIDE uses its **own native simulator** to execute the
+generated AIFS representation. The long-term goal is a workflow that is entirely maintainable within the Kiesel
+ecosystem.
 
 ---
 
@@ -43,18 +48,21 @@ It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an
 <td width="50%" valign="top">
 
 ### 🖥️ Desktop Environment
+
 - Native C++ desktop application
 - GLFW and OpenGL rendering
 - Dear ImGui interface with **docking** support
 - Modular application architecture
 
 ### ✍️ Quartz Editor
+
 - Integrated source-code editor
 - Quartz language configuration and **syntax highlighting**
 - Source-file loading and saving
 - Dark editor theme
 
 ### 📁 Workspace Management
+
 - Working-directory management
 - Workspace file browsing
 - Source-file selection
@@ -64,6 +72,7 @@ It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an
 <td width="50%" valign="top">
 
 ### 🔧 Compiler Integration
+
 - Averest executable discovery
 - Quartz-to-AIFS compilation
 - External process integration
@@ -71,6 +80,7 @@ It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an
 - Integrated **compile-and-simulate** workflow
 
 ### ⚙️ Native AIFS Simulation
+
 - Native AIFS document processing
 - Simulation execution
 - State-transition tracking
@@ -78,6 +88,7 @@ It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an
 - Simulation logging
 
 ### 🐞 Debugging Infrastructure
+
 - Recorded simulation history
 - Foundation for **time-travel debugging**
 - *Planned:* variable inspection and state-change visualization
@@ -91,7 +102,8 @@ It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an
 
 ## 🏗️ Architecture
 
-KieselIDE is organized around independent subsystems. The graphical interface is kept separate from compilation and simulation logic, so each component can evolve on its own.
+KieselIDE is organized around independent subsystems. The graphical interface is kept separate from compilation and
+simulation logic, so each component can evolve on its own.
 
 ```mermaid
 flowchart LR
@@ -113,52 +125,52 @@ flowchart LR
     TC -.->|diagnostics| CON
     SIM -.->|logs| CON
     DBG -.->|inspection| CON
-    classDef ui fill:#1f6feb22,stroke:#58a6ff,color:#c9d1d9;
-    classDef core fill:#8957e522,stroke:#bc8cff,color:#c9d1d9;
-    class APP,STATE,ED,WS,CON ui;
-    class TC,SIM,DBG core;
+    classDef ui fill: #1f6feb22, stroke: #58a6ff, color: #c9d1d9;
+    classDef core fill: #8957e522, stroke: #bc8cff, color: #c9d1d9;
+    class APP, STATE, ED, WS, CON ui;
+    class TC, SIM, DBG core;
 ```
 
-| Component | Responsibility |
-|---|---|
-| 🪟 **Application** | Window lifecycle, rendering, and initialization |
-| 🧠 **Application State** | Shared application and workflow state |
-| 📂 **Workspace** | Project files and filesystem operations |
-| ✏️ **Editor** | Quartz source editing |
-| 🔌 **Toolchain Integration** | External compiler invocation |
-| ⚡ **AIFS Simulator** | Native model execution |
-| 📜 **Console** | Diagnostics, logs, and execution output |
-| 🕰️ **Debugger** | Simulation history and state inspection |
+| Component                    | Responsibility                                  |
+|------------------------------|-------------------------------------------------|
+| 🪟 **Application**           | Window lifecycle, rendering, and initialization |
+| 🧠 **Application State**     | Shared application and workflow state           |
+| 📂 **Workspace**             | Project files and filesystem operations         |
+| ✏️ **Editor**                | Quartz source editing                           |
+| 🔌 **Toolchain Integration** | External compiler invocation                    |
+| ⚡ **AIFS Simulator**        | Native model execution                          |
+| 📜 **Console**               | Diagnostics, logs, and execution output         |
+| 🕰️ **Debugger**              | Simulation history and state inspection         |
 
 ### 🧰 Technology Stack
 
-| Technology | Purpose |
-|---|---|
-| ![C++](https://img.shields.io/badge/-C%2B%2B-00599C?logo=cplusplus&logoColor=white) | Core application |
-| ![CMake](https://img.shields.io/badge/-CMake-064F8C?logo=cmake&logoColor=white) | Build system |
-| ![GLFW](https://img.shields.io/badge/-GLFW-444?logo=glfw&logoColor=white) | Window and input management |
-| ![OpenGL](https://img.shields.io/badge/-OpenGL%203.2-5586A4?logo=opengl&logoColor=white) | Rendering |
-| ![ImGui](https://img.shields.io/badge/-Dear%20ImGui-bc8cff) | Graphical interface |
-| ![TextEditor](https://img.shields.io/badge/-ImGui%20TextEditor-58a6ff) | Source editing |
-| ![Averest](https://img.shields.io/badge/-Averest-f0883e) | Current Quartz-to-AIFS compiler |
+| Technology                                                                               | Purpose                         |
+|------------------------------------------------------------------------------------------|---------------------------------|
+| ![C++](https://img.shields.io/badge/-C%2B%2B-00599C?logo=cplusplus&logoColor=white)      | Core application                |
+| ![CMake](https://img.shields.io/badge/-CMake-064F8C?logo=cmake&logoColor=white)          | Build system                    |
+| ![GLFW](https://img.shields.io/badge/-GLFW-444?logo=glfw&logoColor=white)                | Window and input management     |
+| ![OpenGL](https://img.shields.io/badge/-OpenGL%203.2-5586A4?logo=opengl&logoColor=white) | Rendering                       |
+| ![ImGui](https://img.shields.io/badge/-Dear%20ImGui-bc8cff)                              | Graphical interface             |
+| ![TextEditor](https://img.shields.io/badge/-ImGui%20TextEditor-58a6ff)                   | Source editing                  |
+| ![Averest](https://img.shields.io/badge/-Averest-f0883e)                                 | Current Quartz-to-AIFS compiler |
 
 ---
 
 ## 📊 Development Status
 
-| Subsystem | Status |
-|---|---|
-| Desktop application and docking interface | ✅ Implemented |
-| Quartz editor | 🟢 Implemented foundation |
-| Workspace and file management | 🟢 Implemented foundation |
-| Averest integration | ✅ Working compilation workflow |
-| Native AIFS simulator | 🟡 Implemented foundation; compatibility ongoing |
-| Simulation traces and logging | 🟢 Implemented foundation |
-| Time-travel debugger | 🛠️ In development |
-| Variable inspector | 🗓️ Planned |
-| AIFS explorer | 🗓️ Planned |
-| KieselCompiler integration | 🗓️ Planned |
-| Advanced simulation visualization | 🗓️ Planned |
+| Subsystem                                 | Status                                           |
+|-------------------------------------------|--------------------------------------------------|
+| Desktop application and docking interface | ✅ Implemented                                   |
+| Quartz editor                             | 🟢 Implemented foundation                        |
+| Workspace and file management             | 🟢 Implemented foundation                        |
+| Averest integration                       | ✅ Working compilation workflow                  |
+| Native AIFS simulator                     | 🟡 Implemented foundation; compatibility ongoing |
+| Simulation traces and logging             | 🟢 Implemented foundation                        |
+| Time-travel debugger                      | 🛠️ In development                                |
+| Variable inspector                        | 🗓️ Planned                                       |
+| AIFS explorer                             | 🗓️ Planned                                       |
+| KieselCompiler integration                | 🗓️ Planned                                       |
+| Advanced simulation visualization         | 🗓️ Planned                                       |
 
 ---
 
@@ -167,10 +179,10 @@ flowchart LR
 ```mermaid
 timeline
     title KieselIDE Roadmap
-    Done : Desktop architecture : ImGui docking : Quartz editor : Workspace and files : Averest workflow : Native AIFS simulator
-    Next : AIFS compatibility and semantic correctness : Timeline-based debugging
-    Later : Variable inspection and state-change visualization : Structured AIFS explorer
-    Future : KieselCompiler integration : Cross-platform support
+    Done: Desktop architecture: ImGui docking: Quartz editor: Workspace and files: Averest workflow: Native AIFS simulator
+    Next: AIFS compatibility and semantic correctness: Timeline-based debugging
+    Later: Variable inspection and state-change visualization: Structured AIFS explorer
+    Future: KieselCompiler integration: Cross-platform support
 ```
 
 - [x] Establish the desktop application architecture
@@ -197,29 +209,30 @@ flowchart LR
     AV["Averest<br/>(current compiler)"]
     IDE -. today .-> AV
     IDE == planned ==> KC
-    style IDE fill:#1f6feb22,stroke:#58a6ff,color:#c9d1d9
-    style KC fill:#8957e522,stroke:#bc8cff,color:#c9d1d9
-    style AV fill:#f0883e22,stroke:#f0883e,color:#c9d1d9
+    style IDE fill: #1f6feb22, stroke: #58a6ff, color: #c9d1d9
+    style KC fill: #8957e522, stroke: #bc8cff, color: #c9d1d9
+    style AV fill: #f0883e22, stroke: #f0883e, color: #c9d1d9
 ```
 
-| Project | Responsibility |
-|---|---|
-| **KieselIDE** | Graphical development environment, workspace, simulation interface, and debugging |
+| Project            | Responsibility                                                                                                              |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------|
+| **KieselIDE**      | Graphical development environment, workspace, simulation interface, and debugging                                           |
 | **KieselCompiler** | Independent Quartz frontend, AIFS frontend, semantic analysis, intermediate representations, and compilation infrastructure |
 
-The intended architecture keeps the IDE independent of the compiler implementation. KieselCompiler will progressively provide native language-processing functionality to KieselIDE as compatibility is established.
+The intended architecture keeps the IDE independent of the compiler implementation. KieselCompiler will progressively
+provide native language-processing functionality to KieselIDE as compatibility is established.
 
 ---
 
 ## 🎯 Design Principles
 
-| | Principle | Meaning |
-|---|---|---|
-| 🧩 | **Modularity** | Keep application, editor, compiler, simulator, and debugger responsibilities separate |
-| 🕊️ | **Independence** | Progressively reduce reliance on external toolchain components |
-| ✅ | **Correctness** | Validate language and AIFS semantics against real programs and generated representations |
-| 🔭 | **Extensibility** | Support additional analysis, debugging, and compilation capabilities |
-| ⚡ | **Native execution** | Make the Kiesel simulator responsible for AIFS execution |
+|    | Principle            | Meaning                                                                                  |
+|----|----------------------|------------------------------------------------------------------------------------------|
+| 🧩 | **Modularity**       | Keep application, editor, compiler, simulator, and debugger responsibilities separate    |
+| 🕊️ | **Independence**     | Progressively reduce reliance on external toolchain components                           |
+| ✅ | **Correctness**      | Validate language and AIFS semantics against real programs and generated representations |
+| 🔭 | **Extensibility**    | Support additional analysis, debugging, and compilation capabilities                     |
+| ⚡ | **Native execution** | Make the Kiesel simulator responsible for AIFS execution                                 |
 
 ---
 
@@ -227,7 +240,8 @@ The intended architecture keeps the IDE independent of the compiler implementati
 <summary><b>📦 Project Structure</b></summary>
 <br/>
 
-The project is organized into application, editor, workspace, toolchain, and simulation subsystems. Exact directory organization may evolve as the architecture develops.
+The project is organized into application, editor, workspace, toolchain, and simulation subsystems. Exact directory
+organization may evolve as the architecture develops.
 
 </details>
 
@@ -235,9 +249,11 @@ The project is organized into application, editor, workspace, toolchain, and sim
 <summary><b>⚖️ Project Scope</b></summary>
 <br/>
 
-KieselIDE is an independent implementation of a development environment for the Quartz language. It does not claim authorship of Quartz, the AIFS format, or Averest.
+KieselIDE is an independent implementation of a development environment for the Quartz language. It does not claim
+authorship of Quartz, the AIFS format, or Averest.
 
-Averest currently supplies the Quartz-to-AIFS compilation stage. Kiesel's own simulator handles AIFS execution, and KieselCompiler is being developed as an independent compiler infrastructure.
+Averest currently supplies the Quartz-to-AIFS compilation stage. Kiesel's own simulator handles AIFS execution, and
+KieselCompiler is being developed as an independent compiler infrastructure.
 
 </details>
 

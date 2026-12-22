@@ -11,7 +11,6 @@
 #include <AudioToolbox/AudioToolbox.h>
 #include <algorithm>
 #include <chrono>
-#include <cstring>
 #include <thread>
 #include <vector>
 #endif
@@ -53,13 +52,13 @@ namespace SplashScreen {
                 constexpr double kSampleRate = 44100.0;
                 constexpr double kDuration = 3.5;
                 constexpr double kTwoPi = 6.28318530717958647692;
-                const size_t totalFrames = static_cast<size_t>(kSampleRate * kDuration);
+                const auto totalFrames = static_cast<size_t>(kSampleRate * kDuration);
                 std::vector<float> samples(totalFrames, 0.0f);
 
                 // Adds one voice; phase starts at zero so there are no clicks
                 const auto voice = [&](double start, double dur, double freq, double amp,
                                        double attack, double decay) {
-                    const size_t i0 = static_cast<size_t>(start * kSampleRate);
+                    const auto i0 = static_cast<size_t>(start * kSampleRate);
                     const size_t i1 = std::min(totalFrames, static_cast<size_t>((start + dur) * kSampleRate));
                     for (size_t i = i0; i < i1; ++i) {
                         const double t = (i - i0) / kSampleRate;
@@ -99,7 +98,7 @@ namespace SplashScreen {
                 bell(2.32, 1479.98, 0.045, 2.4); // F#6
 
                 // Echo for space
-                const size_t delay = static_cast<size_t>(0.19 * kSampleRate);
+                const auto delay = static_cast<size_t>(0.19 * kSampleRate);
                 for (size_t i = delay; i < totalFrames; ++i)
                     samples[i] += samples[i - delay] * 0.22f;
 
@@ -107,7 +106,7 @@ namespace SplashScreen {
                 float peak = 0.0f;
                 for (float v: samples) peak = std::max(peak, std::fabs(v));
                 const float gain = peak > 0.0f ? 0.6f / peak : 0.0f;
-                const size_t fade = static_cast<size_t>(0.4 * kSampleRate);
+                const auto fade = static_cast<size_t>(0.4 * kSampleRate);
                 for (size_t i = 0; i < totalFrames; ++i)
                     samples[i] *= gain * std::min(1.0f, static_cast<float>(totalFrames - i) / fade);
 
@@ -151,9 +150,9 @@ namespace SplashScreen {
 
                 constexpr UInt32 kBufFrames = 2048;
                 AudioQueueBufferRef bufs[3]{};
-                for (int i = 0; i < 3; ++i) {
-                    if (AudioQueueAllocateBuffer(queue, kBufFrames * sizeof(float), &bufs[i]) == noErr)
-                        cb(&ctx, queue, bufs[i]);
+                for (auto &buf: bufs) {
+                    if (AudioQueueAllocateBuffer(queue, kBufFrames * sizeof(float), &buf) == noErr)
+                        cb(&ctx, queue, buf);
                 }
 
                 if (AudioQueueStart(queue, nullptr) == noErr) {

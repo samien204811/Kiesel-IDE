@@ -8,11 +8,9 @@
 
 namespace fs = std::filesystem;
 
-class FileManager
-{
+class FileManager {
 public:
-    static std::string readFile(const fs::path &path)
-    {
+    static std::string readFile(const fs::path &path) {
         if (path.empty() || !fs::exists(path))
             return "";
         std::ifstream in(path);
@@ -23,8 +21,7 @@ public:
         return ss.str();
     }
 
-    static bool writeFile(const fs::path &path, const std::string &content)
-    {
+    static bool writeFile(const fs::path &path, const std::string &content) {
         if (path.empty())
             return false;
         std::ofstream out(path);
@@ -34,8 +31,7 @@ public:
         return true;
     }
 
-    static bool deleteFile(const fs::path &path)
-    {
+    static bool deleteFile(const fs::path &path) {
         if (path.empty())
             return false;
         std::error_code ec;
@@ -44,14 +40,13 @@ public:
         return fs::remove(path, ec) && !ec;
     }
 
-    static std::vector<fs::path> listFiles(const fs::path &dir)
-    {
+    static std::vector<fs::path> listFiles(const fs::path &dir) {
         std::vector<fs::path> files;
         std::error_code ec;
         if (dir.empty() || !fs::exists(dir, ec) || !fs::is_directory(dir, ec))
             return files;
 
-        for (const auto &entry : fs::directory_iterator(dir, ec)) {
+        for (const auto &entry: fs::directory_iterator(dir, ec)) {
             if (!entry.is_regular_file(ec))
                 continue;
             const auto ext = entry.path().extension().string();
@@ -64,8 +59,7 @@ public:
         return files;
     }
 
-    static fs::path createNewModule(const fs::path &dir, const std::string &name)
-    {
+    static fs::path createNewModule(const fs::path &dir, const std::string &name) {
         std::string clean = name.empty() ? "NewModule" : name;
         if (clean.size() > 4 && clean.substr(clean.size() - 4) == ".qrz") {
             clean = clean.substr(0, clean.size() - 4);
