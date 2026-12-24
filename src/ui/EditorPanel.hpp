@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AppState.hpp"
+#include "EditorFx.hpp"
 #include "FileManager.hpp"
 #include "FindReplaceOverlay.hpp"
 #include "ShortcutsModal.hpp"
@@ -28,15 +29,17 @@ public:
         static ShortcutsModal::State shortcutsState;
         static bool showWaveformStrip = true;
         static bool dirty = false;
+        static double savedFlashUntil = 0.0;
         static std::filesystem::path trackedFile;
+        static EditorFx fx;
 
         if (state.currentFile != trackedFile) {
             trackedFile = state.currentFile;
             dirty = false;
         }
 
-        constexpr float statusBarHeight = 27.0f;
-        constexpr float headerBarHeight = 28.0f;
+        constexpr float statusBarHeight = 29.0f;
+        constexpr float headerBarHeight = 30.0f;
         height = std::max(height, statusBarHeight + headerBarHeight + 48.0f);
 
         constexpr ImGuiWindowFlags kStickyFlags = ImGuiWindowFlags_NoScrollbar
@@ -47,6 +50,8 @@ public:
         ImGui::BeginChild("EditorPane", ImVec2(0, height), false, kStickyFlags);
 
         const bool hasFile = !state.currentFile.empty();
+        const auto now = static_cast<float>(ImGui::GetTime());
+        const bool savedFlash = ImGui::GetTime() < savedFlashUntil;
 
         ShortcutsModal::handleShortcuts(shortcutsState);
 
@@ -54,34 +59,68 @@ public:
         // BREADCRUMB + DIRTY-DOT HEADER
         // =================================================
 
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(14, 19, 34, 240));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(23, 25, 28, 248));
         ImGui::BeginChild("EditorBreadcrumbBar", ImVec2(0, headerBarHeight), false, kStickyFlags);
         ImGui::PopStyleColor();
 
         ImDrawList *hdrDl = ImGui::GetWindowDrawList();
         const ImVec2 hMin = ImGui::GetWindowPos();
         const ImVec2 hMax = ImVec2(hMin.x + ImGui::GetWindowWidth(), hMin.y + headerBarHeight);
+
+        // Subtle top accent hairline when dirty or freshly saved
+        if (savedFlash) {
+            hdrDl->AddRectFilled(ImVec2(hMin.x, hMin.y), ImVec2(hMax.x, hMin.y + 2.0f),
+                                 IM_COL32(66, 214, 152, 220));
+        } else if (dirty) {
+            hdrDl->AddRectFilledMultiColor(ImVec2(hMin.x, hMin.y), ImVec2(hMax.x, hMin.y + 2.0f),
+                                           IM_COL32(66, 150, 250, 190),
+                                           IM_COL32(148, 92, 250, 190),
+                                           IM_COL32(148, 92, 250, 190),
+                                           IM_COL32(66, 150, 250, 190));
+        }
+
         hdrDl->AddLine(ImVec2(hMin.x, hMax.y - 1.0f),
                        ImVec2(hMax.x, hMax.y - 1.0f),
-                       ImGui::GetColorU32(ImGuiCol_Border),
+                       IM_COL32(255, 255, 255, 20),
                        1.0f);
 
         const float hdrTextY = (headerBarHeight - ImGui::GetTextLineHeight()) * 0.5f;
         ImGui::SetCursorPos(ImVec2(12.0f, hdrTextY));
 
         if (hasFile) {
-            const auto parent = state.currentFile.parent_path();
-            const std::string label = parent.empty()
-                                          ? state.currentFile.filename().string()
-                                          : (parent.filename().string() + "/" + state.currentFile.filename().string());
-            ImGui::TextDisabled("%s", label.c_str());
+            const auto ext = state.currentFile.extension().string();
+            const ImU32 extCol = extColor(ext);
+            const ImVec2 dotP = ImGui::GetCursorScreenPos();
+            hdrDl->AddCircleFilled(ImVec2(dotP.x + 4.0f, dotP.y + ImGui::GetTextLineHeight() * 0.5f),
+                                   3.5f, extCol);
+            ImGui::Dummy(ImVec2(12.0f, ImGui::GetTextLineHeight()));
+            ImGui::SameLine(0.0f, 4.0f);
 
-            if (dirty) {
+            const auto parent = state.currentFile.parent_path();
+            if (!parent.empty()) {
+                ImGui::TextDisabled("%s", parent.filename().string().c_str());
+                ImGui::SameLine(0.0f, 4.0f);
+                ImGui::TextDisabled("/");
+                ImGui::SameLine(0.0f, 4.0f);
+            }
+
+            const std::string fname = state.currentFile.filename().string();
+            if (ImGui::SmallButton(fname.c_str())) {
+                findReplaceState.open = false;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", state.currentFile.string().c_str());
+
+            if (savedFlash) {
                 ImGui::SameLine(0.0f, 8.0f);
+                ImGui::TextColored(ImVec4(0.26f, 0.84f, 0.60f, 1.0f), "SAVED");
+            } else if (dirty) {
+                ImGui::SameLine(0.0f, 8.0f);
+                const float b = 0.55f + 0.45f * std::sin(now * 5.0f);
                 const ImVec2 dp = ImGui::GetCursorScreenPos();
                 hdrDl->AddCircleFilled(ImVec2(dp.x + 4.0f, dp.y + ImGui::GetTextLineHeight() * 0.5f),
-                                       3.5f,
-                                       IM_COL32(82, 152, 255, 255));
+                                       3.6f,
+                                       IM_COL32(82, 152, 255, static_cast<int>(255.0f * b)));
                 ImGui::Dummy(ImVec2(10.0f, ImGui::GetTextLineHeight()));
             }
         } else {
@@ -128,13 +167,18 @@ public:
         // AUTOCOMPLETE STATE
         // =========================================================
 
+        struct Candidate {
+            std::string word;
+            bool isKeyword = false;
+        };
+
         static bool completionOpen = false;
         static bool suppressCompletion = false;
         static int completionSelection = 0;
         static std::string completionPrefix;
         static std::string completionLanguage;
-        static std::vector<std::string> completionMatches;
-        static std::vector<std::string> completionWords;
+        static std::vector<Candidate> completionMatches;
+        static std::vector<Candidate> completionWords;
 
         auto closeCompletion = [&]() {
             completionOpen = false;
@@ -151,15 +195,21 @@ public:
                 completionWords.clear();
 
                 for (const auto &keyword: language.mKeywords)
-                    completionWords.push_back(keyword);
+                    completionWords.push_back({keyword, true});
 
                 for (const auto &identifier: language.mIdentifiers)
-                    completionWords.push_back(identifier.first);
+                    completionWords.push_back({identifier.first, false});
 
-                std::sort(completionWords.begin(), completionWords.end());
+                std::sort(completionWords.begin(), completionWords.end(),
+                          [](const Candidate &a, const Candidate &b) {
+                              if (a.word != b.word) return a.word < b.word;
+                              return a.isKeyword > b.isKeyword;
+                          });
 
-                completionWords.erase(std::unique(completionWords.begin(), completionWords.end()),
-                                      completionWords.end());
+                completionWords.erase(
+                    std::unique(completionWords.begin(), completionWords.end(),
+                                [](const Candidate &a, const Candidate &b) { return a.word == b.word; }),
+                    completionWords.end());
 
                 closeCompletion();
             }
@@ -194,6 +244,12 @@ public:
         FindReplaceOverlay::handleShortcuts(findReplaceState, editor);
         FindReplaceOverlay::render(findReplaceState, editor);
 
+        const bool typing = ImGui::GetIO().InputQueueCharacters.Size > 0
+                            || ImGui::IsKeyPressed(ImGuiKey_Backspace)
+                            || ImGui::IsKeyPressed(ImGuiKey_Enter);
+        const ImVec2 fxMin = ImGui::GetWindowPos();
+        const ImVec2 fxSize = ImGui::GetWindowSize();
+
         editor.Render("KieselEditor");
 
         if (interceptCompletionKey)
@@ -204,6 +260,9 @@ public:
             dirty = true;
             suppressCompletion = false;
         }
+
+        if (textChanged && typing) fx.typed(editor.GetCursorScreenPosition());
+        fx.draw(fxMin, ImVec2(fxMin.x + fxSize.x, fxMin.y + fxSize.y));
 
         if (xrayState.enabled) {
             const std::string currentSource = editor.GetText();
@@ -250,7 +309,7 @@ public:
         } else if (completionDown && !completionMatches.empty()) {
             completionSelection = (completionSelection + 1) % (int) completionMatches.size();
         } else if (completionEnter && !completionMatches.empty()) {
-            applyCompletion(completionMatches[completionSelection]);
+            applyCompletion(completionMatches[completionSelection].word);
             completionAccepted = true;
         }
 
@@ -268,10 +327,8 @@ public:
 
             while (start > 0) {
                 const unsigned char ch = line[start - 1];
-
                 if (!std::isalnum(ch) && ch != '_')
                     break;
-
                 --start;
             }
 
@@ -284,9 +341,11 @@ public:
                 completionPrefix = prefix;
                 completionMatches.clear();
 
-                for (const auto &word: completionWords) {
-                    if (word.size() > prefix.size() && word.compare(0, prefix.size(), prefix) == 0)
-                        completionMatches.push_back(word);
+                for (const auto &entry: completionWords) {
+                    if (entry.word.size() > prefix.size()
+                        && entry.word.compare(0, prefix.size(), prefix) == 0) {
+                        completionMatches.push_back(entry);
+                    }
                 }
 
                 completionOpen = !completionMatches.empty();
@@ -320,34 +379,52 @@ public:
 
             float width = 0.0f;
             for (const auto &m: completionMatches)
-                width = std::max(width, ImGui::CalcTextSize(m.c_str()).x);
-            width += 16.0f;
+                width = std::max(width, ImGui::CalcTextSize(m.word.c_str()).x);
+            width += 64.0f;
 
-            const ImVec2 end(pos.x + width, pos.y + shown * rowH + 8.0f);
-            for (int k = 4; k > 0; --k)
-                dl->AddRectFilled(ImVec2(pos.x - k, pos.y - k + 3.0f),
-                                  ImVec2(end.x + k, end.y + k + 3.0f),
+            const ImVec2 end(pos.x + width, pos.y + shown * rowH + 10.0f);
+            for (int k = 5; k > 0; --k)
+                dl->AddRectFilled(ImVec2(pos.x - k, pos.y - k + 4.0f),
+                                  ImVec2(end.x + k, end.y + k + 4.0f),
                                   IM_COL32(0, 0, 0, 22),
-                                  8.0f + k);
-            dl->AddRectFilled(pos, end, IM_COL32(30, 32, 40, 250), 8.0f);
-            dl->AddRect(pos, end, IM_COL32(255, 255, 255, 30), 8.0f);
+                                  9.0f + k);
 
+            dl->AddRectFilled(pos, end, IM_COL32(23, 25, 28, 252), 9.0f);
+            dl->AddRect(pos, end, IM_COL32(105, 160, 255, 70), 9.0f);
+
+            const ImVec2 mouse = ImGui::GetMousePos();
             for (int i = 0; i < shown; ++i) {
                 const int index = first + i;
-                const ImVec2 p(pos.x + 8.0f, pos.y + 4.0f + rowH * i);
+                const auto &cand = completionMatches[index];
+                const ImVec2 r0(pos.x + 3.0f, pos.y + 5.0f + rowH * i);
+                const ImVec2 r1(pos.x + width - 3.0f, r0.y + rowH);
+
+                const bool rowHovered = (mouse.x >= r0.x && mouse.x <= r1.x
+                                         && mouse.y >= r0.y && mouse.y <= r1.y);
+                if (rowHovered) completionSelection = index;
 
                 if (index == completionSelection) {
-                    dl->AddRectFilled(ImVec2(pos.x + 2.0f, p.y),
-                                      ImVec2(pos.x + width - 2.0f, p.y + rowH),
-                                      IM_COL32(70, 90, 140, 255),
-                                      3.0f);
+                    dl->AddRectFilled(r0, r1, IM_COL32(66, 150, 250, 68), 5.0f);
+                    dl->AddRectFilled(ImVec2(r0.x, r0.y + 4.0f), ImVec2(r0.x + 2.5f, r1.y - 4.0f),
+                                      IM_COL32(110, 185, 255, 240), 2.0f);
                 }
 
-                dl->AddText(font,
-                            fontSize,
-                            p,
-                            IM_COL32(220, 224, 235, 255),
-                            completionMatches[index].c_str());
+                const char *badge = cand.isKeyword ? "KW" : "SYM";
+                const ImU32 badgeCol = cand.isKeyword
+                                           ? IM_COL32(168, 128, 255, 220)
+                                           : IM_COL32(82, 206, 245, 220);
+
+                dl->AddText(font, fontSize, ImVec2(r0.x + 9.0f, r0.y + 1.0f),
+                            IM_COL32(232, 238, 248, 255), cand.word.c_str());
+
+                const float bw = ImGui::CalcTextSize(badge).x;
+                dl->AddText(font, fontSize * 0.85f,
+                            ImVec2(r1.x - bw - 8.0f, r0.y + 2.5f),
+                            badgeCol, badge);
+
+                if (rowHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    applyCompletion(cand.word);
+                }
             }
         }
 
@@ -363,20 +440,13 @@ public:
         }
 
         if (ImGui::BeginPopup("EditorContextMenu")) {
-            if (ImGui::MenuItem("Cut"))
-                editor.Cut();
-
-            if (ImGui::MenuItem("Copy"))
-                editor.Copy();
-
-            if (ImGui::MenuItem("Paste"))
-                pasteFromClipboard(editor, window);
-
+            if (ImGui::MenuItem("Cut")) editor.Cut();
+            if (ImGui::MenuItem("Copy")) editor.Copy();
+            if (ImGui::MenuItem("Paste")) pasteFromClipboard(editor, window);
             ImGui::Separator();
-
-            if (ImGui::MenuItem("Select All"))
-                editor.SelectAll();
-
+            if (ImGui::MenuItem("Select All")) editor.SelectAll();
+            ImGui::Separator();
+            ImGui::MenuItem("Flow effects", nullptr, &fx.enabled);
             ImGui::EndPopup();
         }
 
@@ -388,25 +458,18 @@ public:
 
         if (editorFocused && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
             ImGuiIO &io = ImGui::GetIO();
-
             const bool command = io.KeyCtrl || io.KeySuper;
 
             if (command) {
-                if (ImGui::IsKeyPressed(ImGuiKey_C, false))
-                    editor.Copy();
-
-                if (ImGui::IsKeyPressed(ImGuiKey_X, false))
-                    editor.Cut();
-
-                if (ImGui::IsKeyPressed(ImGuiKey_V, false))
-                    pasteFromClipboard(editor, window);
-
-                if (ImGui::IsKeyPressed(ImGuiKey_A, false))
-                    editor.SelectAll();
-
+                if (ImGui::IsKeyPressed(ImGuiKey_C, false)) editor.Copy();
+                if (ImGui::IsKeyPressed(ImGuiKey_X, false)) editor.Cut();
+                if (ImGui::IsKeyPressed(ImGuiKey_V, false)) pasteFromClipboard(editor, window);
+                if (ImGui::IsKeyPressed(ImGuiKey_A, false)) editor.SelectAll();
                 if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
                     saveFile(state, editor);
                     dirty = false;
+                    savedFlashUntil = ImGui::GetTime() + 0.9;
+                    fx.saved();
                 }
             }
         }
@@ -427,7 +490,9 @@ public:
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(23, 25, 28, 252));
         ImGui::BeginChild("EditorStatusBar", ImVec2(0, statusBarHeight), false, kStickyFlags);
+        ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
 
         ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -435,7 +500,7 @@ public:
         const ImVec2 barMax = ImVec2(barMin.x + ImGui::GetWindowWidth(), barMin.y + statusBarHeight);
         dl->AddLine(ImVec2(barMin.x, barMin.y),
                     ImVec2(barMax.x, barMin.y),
-                    ImGui::GetColorU32(ImGuiCol_Border),
+                    IM_COL32(255, 255, 255, 20),
                     1.0f);
 
         const float textY = (statusBarHeight - ImGui::GetTextLineHeight()) * 0.5f;
@@ -455,7 +520,15 @@ public:
         ImGui::SameLine();
         ImGui::SetCursorPosY(textY);
         const auto cursor = editor.GetCursorPosition();
+        EditorFx::position(dl, barMin, ImGui::GetWindowWidth(), cursor.mLine, editor.GetTotalLines());
         ImGui::TextDisabled("Ln %d, Col %d", cursor.mLine + 1, cursor.mColumn + 1);
+
+        if (editor.HasSelection()) {
+            const int selChars = static_cast<int>(editor.GetSelectedText().size());
+            ImGui::SameLine();
+            ImGui::SetCursorPosY(textY);
+            ImGui::TextColored(ImVec4(0.45f, 0.72f, 1.0f, 0.95f), "(%d sel)", selChars);
+        }
 
         ImGui::SameLine();
         ImGui::SetCursorPosY(textY);
@@ -490,26 +563,33 @@ public:
 
         const bool hovered = ImGui::IsItemHovered();
         const float pulse = on
-                                ? (0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 6.0f))
+                                ? (0.5f + 0.5f * std::sin(now * 6.0f))
                                 : 0.0f;
 
         ImDrawList *pillDraw = ImGui::GetWindowDrawList();
         pillDraw->PushClipRect(p0, p1, true);
 
         if (on) {
-            pillDraw->AddRectFilledMultiColor(
-                p0, p1,
-                IM_COL32(42, 92, 225, 255),
-                IM_COL32(78, 138, 255, 255),
-                IM_COL32(56, 108, 240, 255),
-                IM_COL32(30, 66, 185, 255)
-            );
+            if (xrayState.stale) {
+                pillDraw->AddRectFilledMultiColor(
+                    p0, p1,
+                    IM_COL32(140, 88, 22, 255),
+                    IM_COL32(198, 128, 34, 255),
+                    IM_COL32(168, 106, 26, 255),
+                    IM_COL32(120, 74, 18, 255));
+            } else {
+                pillDraw->AddRectFilledMultiColor(
+                    p0, p1,
+                    IM_COL32(42, 92, 225, 255),
+                    IM_COL32(78, 138, 255, 255),
+                    IM_COL32(56, 108, 240, 255),
+                    IM_COL32(30, 66, 185, 255));
+            }
         } else {
             pillDraw->AddRectFilled(
                 p0, p1,
-                hovered ? IM_COL32(36, 46, 68, 255) : IM_COL32(24, 30, 44, 255),
-                radius
-            );
+                hovered ? IM_COL32(36, 46, 68, 255) : IM_COL32(28, 31, 36, 255),
+                radius);
         }
 
         const ImVec2 txtPos(p0.x + pillPad.x, p0.y + (pillSize.y - textSz.y) * 0.5f);
@@ -520,24 +600,26 @@ public:
         if (on) {
             const float r = 3.2f + 1.1f * pulse;
             const ImVec2 dotCenter(p1.x - pillPad.x * 0.75f, (p0.y + p1.y) * 0.5f);
-            pillDraw->AddCircleFilled(dotCenter, r, IM_COL32(160, 235, 255, 255));
+            pillDraw->AddCircleFilled(dotCenter, r,
+                                      xrayState.stale
+                                          ? IM_COL32(255, 210, 120, 255)
+                                          : IM_COL32(160, 235, 255, 255));
         }
         pillDraw->PopClipRect();
 
         if (on) {
-            pillDraw->AddRect(
-                ImVec2(p0.x - 1.5f, p0.y - 1.5f),
-                ImVec2(p1.x + 1.5f, p1.y + 1.5f),
-                IM_COL32(115, 170, 255, static_cast<int>(90 + 95 * pulse)),
-                radius + 1.5f, 0, 1.5f
-            );
-            pillDraw->AddRect(p0, p1, IM_COL32(165, 205, 255, 210), radius, 0, 1.2f);
+            const ImU32 glowCol = xrayState.stale
+                                      ? IM_COL32(245, 175, 70, static_cast<int>(90 + 95 * pulse))
+                                      : IM_COL32(115, 170, 255, static_cast<int>(90 + 95 * pulse));
+            pillDraw->AddRect(ImVec2(p0.x - 1.5f, p0.y - 1.5f),
+                              ImVec2(p1.x + 1.5f, p1.y + 1.5f),
+                              glowCol, radius + 1.5f, 0, 1.5f);
+            pillDraw->AddRect(p0, p1, IM_COL32(185, 220, 255, 210), radius, 0, 1.2f);
         } else {
             pillDraw->AddRect(
                 p0, p1,
                 hovered ? IM_COL32(110, 155, 235, 180) : IM_COL32(70, 86, 118, 130),
-                radius
-            );
+                radius);
         }
 
         if (hovered) {
@@ -587,6 +669,14 @@ public:
     }
 
 private:
+    static ImU32 extColor(const std::string &ext) {
+        if (ext == ".qrz") return IM_COL32(72, 208, 250, 255);
+        if (ext == ".aifs") return IM_COL32(188, 142, 255, 255);
+        if (ext == ".dot" || ext == ".dpn") return IM_COL32(92, 158, 255, 255);
+        if (ext == ".png") return IM_COL32(250, 184, 88, 255);
+        return IM_COL32(150, 165, 190, 255);
+    }
+
     static void pushTheme() {
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
