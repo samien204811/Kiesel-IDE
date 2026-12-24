@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 #include <GLFW/glfw3.h>
@@ -31,29 +32,44 @@ namespace detail {
     };
 
     struct Palette {
-        Rgb paperTop, paperBottom, rim, ink, amber, shadow, sheen;
+        Rgb badgeTop;
+        Rgb badgeMid;
+        Rgb badgeBottom;
+        Rgb rimOuter;
+        Rgb rimInner;
+        Rgb inkA;
+        Rgb inkB;
+        Rgb accent;
+        Rgb shadow;
+        Rgb highlight;
     };
 
     inline Palette makePalette(IconTheme theme) {
         if (theme == IconTheme::Obsidian) {
             return {
-                {0.125f, 0.115f, 0.108f},
-                {0.075f, 0.070f, 0.068f},
-                {0.35f, 0.31f, 0.27f},
-                {0.93f, 0.90f, 0.84f},
-                {0.90f, 0.55f, 0.28f},
-                {0.0f, 0.0f, 0.0f},
-                {1.0f, 0.96f, 0.88f}
+                {0.155f, 0.145f, 0.165f}, // badgeTop
+                {0.105f, 0.098f, 0.115f}, // badgeMid
+                {0.058f, 0.054f, 0.064f}, // badgeBottom
+                {0.46f, 0.39f, 0.56f}, // rimOuter
+                {0.96f, 0.58f, 0.24f}, // rimInner
+                {0.96f, 0.92f, 0.86f}, // inkA
+                {0.34f, 0.78f, 0.98f}, // inkB
+                {0.98f, 0.44f, 0.22f}, // accent (spiced ember)
+                {0.0f, 0.0f, 0.0f}, // shadow
+                {1.0f, 0.93f, 0.82f} // highlight
             };
         }
         return {
-            {0.968f, 0.949f, 0.914f},
-            {0.906f, 0.875f, 0.824f},
-            {0.55f, 0.49f, 0.42f},
-            {0.145f, 0.125f, 0.115f},
-            {0.82f, 0.45f, 0.20f},
-            {0.30f, 0.20f, 0.12f},
-            {1.0f, 0.97f, 0.90f}
+            {0.985f, 0.965f, 0.928f}, // badgeTop
+            {0.942f, 0.906f, 0.854f}, // badgeMid
+            {0.872f, 0.818f, 0.758f}, // badgeBottom
+            {0.62f, 0.48f, 0.36f}, // rimOuter
+            {0.95f, 0.56f, 0.22f}, // rimInner
+            {0.13f, 0.12f, 0.15f}, // inkA
+            {0.14f, 0.46f, 0.78f}, // inkB
+            {0.92f, 0.36f, 0.14f}, // accent (vermilion spice)
+            {0.24f, 0.15f, 0.10f}, // shadow
+            {1.0f, 0.96f, 0.88f} // highlight
         };
     }
 
@@ -74,7 +90,6 @@ namespace detail {
         return {lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t)};
     }
 
-    // tone > 0 lightens toward white, tone < 0 darkens toward black
     inline Rgb shade(const Rgb &c, float tone) {
         return tone >= 0.0f ? mix(c, {1.0f, 1.0f, 1.0f}, tone) : mix(c, {0.0f, 0.0f, 0.0f}, -tone);
     }
@@ -94,10 +109,7 @@ namespace detail {
         return std::hypot(ox, oy) + std::min(std::max(qx, qy), 0.0f) - r;
     }
 
-    // ---------------------------------------------------------------------------
-    // The lemniscate is split into two open strands that each pass through the
-    // crossing:  strand 0 = t in [0, pi],  strand 1 = t in [pi, 2pi].
-    // ---------------------------------------------------------------------------
+    // Lemniscate split into two open strands crossing at (0, 0).
     inline std::vector<Vec2> buildStrand(int which, int samples, float halfSpan, float yScale) {
         constexpr float kPi = 3.14159265358979323846f;
         std::vector<Vec2> pts(static_cast<size_t>(samples) + 1);
@@ -114,10 +126,10 @@ namespace detail {
     }
 
     struct Hit {
-        float dist = 1e30f; // distance to centre line
-        float x = 0.0f; // x of closest point on the centre line
-        float u = 0.0f; // 0..1 position along the strand
-        float ox = 0.0f; // unit vector from centre line toward the pixel
+        float dist = 1e30f;
+        float x = 0.0f;
+        float u = 0.0f;
+        float ox = 0.0f;
         float oy = 0.0f;
     };
 
@@ -160,61 +172,58 @@ namespace detail {
         return best;
     }
 
-    // Calligraphic width: slim at the crossing, full in the lobes.
     inline float ribbonWidth(float x, float halfSpan, float wMin, float wMax) {
         return lerp(wMin, wMax, smoothstep(0.0f, 0.55f, std::abs(x) / halfSpan));
     }
 
-    // Crystal-cut shading for one point of a strand.
     inline Rgb shadeRibbon(const Palette &pal,
                            const Hit &h,
                            float w,
                            int which,
                            float nx,
                            float ny,
-                           float aa,
-                           float sheenCenter) {
+                           float aa) {
         constexpr float kTwoPi = 6.28318530717958647692f;
 
-        // Colour flows around the whole loop: amber on one strand at the crossing,
-        // ink on the other, blending to a mid tone at the tips.
-        const float T = 0.5f * static_cast<float>(which) + 0.5f * h.u;
-        const float k = 0.5f + 0.5f * std::sin(kTwoPi * T);
-        const Rgb base = mix(pal.ink, pal.amber, k);
+        // Tri-stop chromatic flow: cobalt/ink -> vermilion ember -> warm gold at lobes.
+        const float loopT = 0.5f * static_cast<float>(which) + 0.5f * h.u;
+        const float wave = 0.5f + 0.5f * std::sin(kTwoPi * loopT - 0.55f);
+        const float lobeMix = smoothstep(0.18f, 0.85f, std::abs(h.x) / 0.64f);
 
-        // Three facets across the strip: flat centre, mid bevel, steep outer bevel.
+        Rgb base = mix(pal.inkB, pal.inkA, wave);
+        base = mix(base, pal.accent, (1.0f - lobeMix) * 0.65f + (which == 0 ? 0.22f : 0.0f));
+
+        // Faceted crystal bevels + crisp outer rim.
         const float f = clamp01(h.dist / w);
-        const float soft = std::min(1.5f * aa / w, 0.25f) + 0.015f;
-        const float fq = 0.45f * smoothstep(0.30f - soft, 0.30f + soft, f)
-                         + 0.35f * smoothstep(0.68f - soft, 0.68f + soft, f);
+        const float soft = std::min(1.5f * aa / w, 0.22f) + 0.012f;
+        const float facet1 = smoothstep(0.26f - soft, 0.26f + soft, f);
+        const float facet2 = smoothstep(0.64f - soft, 0.64f + soft, f);
+        const float fq = 0.48f * facet1 + 0.36f * facet2;
 
         const float nxv = h.ox * fq;
         const float nyv = h.oy * fq;
         const float nzv = std::sqrt(std::max(1.0f - fq * fq, 0.0f));
 
-        // Light from the top-left, normalised
         constexpr float Lx = -0.4511f, Ly = -0.5514f, Lz = 0.7018f;
-        constexpr float Hx = -0.2445f, Hy = -0.2989f, Hz = 0.9225f; // half vector (view = +z)
+        constexpr float Hx = -0.2445f, Hy = -0.2989f, Hz = 0.9225f;
 
         const float lit = nxv * Lx + nyv * Ly + nzv * Lz;
-        const float spec = std::pow(std::max(nxv * Hx + nyv * Hy + nzv * Hz, 0.0f), 30.0f);
+        const float spec = std::pow(std::max(nxv * Hx + nyv * Hy + nzv * Hz, 0.0f), 26.0f);
 
-        float tone = (lit - 0.70f) * 0.45f;
-        tone -= 0.06f * smoothstep(0.85f, 1.0f, f); // fine dark edge for definition
+        // Static diagonal specular catchlight across the upper-left quadrant.
+        const float diag = clamp01(1.0f - std::abs((0.72f * nx + 0.69f * ny) + 0.22f) / 0.28f);
+        const float edgeOutline = smoothstep(0.84f, 0.99f, f);
 
-        // Moving sheen band (the "dynamic" part)
-        const float q = 0.5f + 0.45f * (0.75f * nx - 0.65f * ny);
-        const float d = (q - sheenCenter) / 0.07f;
-        const float band = std::exp(-d * d);
-
-        Rgb c = shade(base, tone);
-        return mix(c, pal.sheen, clamp01(spec * 0.55f + band * 0.45f));
+        Rgb c = shade(base, (lit - 0.62f) * 0.55f);
+        c = shade(c, -edgeOutline * 0.22f);
+        c = mix(c, pal.highlight, clamp01(spec * 0.58f + diag * 0.14f));
+        return c;
     }
 } // namespace detail
 
-// phase in [0,1): 0..0.45 sweeps a sheen across the ribbon, the rest is a pause.
+// Static, high-contrast badge icon (no animation or time-based sheen).
 inline GeneratedIcon generateInfinityIcon(int size = 256,
-                                          float phase = 0.26f,
+                                          float /*phase*/  = 0.0f,
                                           IconTheme theme = IconTheme::Paper) {
     GeneratedIcon icon;
     if (size <= 0) {
@@ -227,19 +236,16 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
 
     constexpr int kSamples = 256;
     constexpr float kHalfSpan = 0.64f;
-    constexpr float kYScale = 1.35f; // opens the lobes vertically
-    constexpr float kWMin = 0.040f; // half-width at the crossing
-    constexpr float kWMax = 0.078f; // half-width in the lobes
-    constexpr float kGap = 0.028f; // paper gap around the "over" strand
+    constexpr float kYScale = 1.35f;
+    constexpr float kWMin = 0.042f;
+    constexpr float kWMax = 0.082f;
+    constexpr float kGap = 0.032f;
     constexpr float kBadgeHalf = 0.90f;
     constexpr float kBadgeR = 0.30f;
 
     const detail::Palette pal = detail::makePalette(theme);
     const std::vector<detail::Vec2> strandA = detail::buildStrand(0, kSamples, kHalfSpan, kYScale);
     const std::vector<detail::Vec2> strandB = detail::buildStrand(1, kSamples, kHalfSpan, kYScale);
-
-    const float sweep = detail::smoothstep(0.0f, 1.0f, detail::clamp01(phase / 0.45f));
-    const float sheenCenter = detail::lerp(-0.45f, 1.45f, sweep);
 
     const float invSize = 1.0f / static_cast<float>(size);
     const float aa = 2.2f * invSize;
@@ -250,67 +256,66 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
         for (int x = 0; x < size; ++x) {
             const float nx = (2.0f * (static_cast<float>(x) + 0.5f) * invSize) - 1.0f;
 
-            // 1. Badge
             const float dBox = detail::sdRoundedBox(nx, ny, kBadgeHalf, kBadgeHalf, kBadgeR);
             const float badgeAlpha = detail::clamp01(0.5f - dBox / aa);
             if (badgeAlpha <= 0.0f) {
                 continue;
             }
 
-            // 2. Paper: vertical gradient, soft top-left light, faint grain, thin rim
-            detail::Rgb c = detail::mix(pal.paperTop,
-                                        pal.paperBottom,
-                                        detail::clamp01((ny + kBadgeHalf) / (2.0f * kBadgeHalf)));
-            const float vig = detail::clamp01(std::hypot(nx + 0.25f, ny + 0.35f) / 1.5f);
-            c = detail::shade(c, 0.04f * (0.6f - vig));
+            // 1. Multi-stop badge surface + radial spice glow at the crossing.
+            const float vT = detail::clamp01((ny + kBadgeHalf) / (2.0f * kBadgeHalf));
+            detail::Rgb c = vT < 0.55f
+                                ? detail::mix(pal.badgeTop, pal.badgeMid, vT / 0.55f)
+                                : detail::mix(pal.badgeMid, pal.badgeBottom, (vT - 0.55f) / 0.45f);
+
+            const float coreGlow = std::exp(-((nx * nx) * 7.5f + (ny * ny) * 11.0f));
+            c = detail::mix(c, pal.accent, coreGlow * (theme == IconTheme::Obsidian ? 0.16f : 0.10f));
 
             const float grain = detail::hash2(x, y) - 0.5f;
-            c.r += grain * 0.012f;
-            c.g += grain * 0.012f;
-            c.b += grain * 0.012f;
+            c.r += grain * 0.010f;
+            c.g += grain * 0.010f;
+            c.b += grain * 0.010f;
 
-            const float rim = detail::clamp01(1.0f - std::abs(dBox + 0.010f) / 0.012f);
-            c = detail::mix(c, pal.rim, rim * 0.55f);
+            // Dual-tone chamfered bezel.
+            const float outerRim = detail::clamp01(1.0f - std::abs(dBox + 0.012f) / 0.013f);
+            const float innerRim = detail::clamp01(1.0f - std::abs(dBox + 0.036f) / 0.011f);
+            c = detail::mix(c, pal.rimOuter, outerRim * 0.72f);
+            c = detail::mix(c, pal.rimInner, innerRim * 0.35f);
 
-            // 3. Soft drop shadow of the whole ribbon (offset down-right)
+            // 2. Contact shadow beneath the ribbon.
             {
-                const float sx = nx - 0.018f;
-                const float sy = ny - 0.034f;
+                const float sx = nx - 0.022f;
+                const float sy = ny - 0.042f;
                 const detail::Hit sa = detail::closestOnStrand(sx, sy, strandA);
                 const detail::Hit sb = detail::closestOnStrand(sx, sy, strandB);
                 const float dA = sa.dist - detail::ribbonWidth(sa.x, kHalfSpan, kWMin, kWMax);
                 const float dB = sb.dist - detail::ribbonWidth(sb.x, kHalfSpan, kWMin, kWMax);
                 const float dS = std::min(dA, dB);
-                const float shadowAlpha = std::exp(-std::max(dS, 0.0f) * 16.0f) * 0.20f;
+                const float shadowAlpha = std::exp(-std::max(dS, 0.0f) * 14.0f) * 0.28f;
                 c = detail::mix(c, pal.shadow, shadowAlpha);
             }
-            const detail::Rgb underlay = c; // what the gap reveals
+            const detail::Rgb underlay = c;
 
-            // 4. Strand A (under)
+            // 3. Strand A (under).
             const detail::Hit ha = detail::closestOnStrand(nx, ny, strandA);
             const float wa = detail::ribbonWidth(ha.x, kHalfSpan, kWMin, kWMax);
             const float aAlpha = detail::clamp01(0.5f - (ha.dist - wa) / aa);
             if (aAlpha > 0.0f) {
-                c = detail::mix(c,
-                                detail::shadeRibbon(pal, ha, wa, 0, nx, ny, aa, sheenCenter),
-                                aAlpha);
+                c = detail::mix(c, detail::shadeRibbon(pal, ha, wa, 0, nx, ny, aa), aAlpha);
             }
 
-            // 5. Gap around strand B, only near the crossing, then strand B (over)
+            // 4. Crossing clearance halo + Strand B (over).
             const detail::Hit hb = detail::closestOnStrand(nx, ny, strandB);
             const float wb = detail::ribbonWidth(hb.x, kHalfSpan, kWMin, kWMax);
             const float dB = hb.dist - wb;
 
-            const float gapMask = 1.0f
-                                  - detail::smoothstep(0.10f, 0.30f, std::abs(hb.x) / kHalfSpan);
+            const float gapMask = 1.0f - detail::smoothstep(0.12f, 0.34f, std::abs(hb.x) / kHalfSpan);
             const float gapAlpha = detail::clamp01(0.5f - (dB - kGap) / aa) * gapMask;
             c = detail::mix(c, underlay, gapAlpha);
 
             const float bAlpha = detail::clamp01(0.5f - dB / aa);
             if (bAlpha > 0.0f) {
-                c = detail::mix(c,
-                                detail::shadeRibbon(pal, hb, wb, 1, nx, ny, aa, sheenCenter),
-                                bAlpha);
+                c = detail::mix(c, detail::shadeRibbon(pal, hb, wb, 1, nx, ny, aa), bAlpha);
             }
 
             const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(size)
@@ -332,9 +337,9 @@ inline void applyAppIcon(GLFWwindow *window, IconTheme theme = IconTheme::Paper)
     }
 
     GeneratedIcon icons[3] = {
-        generateInfinityIcon(256, 0.26f, theme),
-        generateInfinityIcon(64, 0.26f, theme),
-        generateInfinityIcon(32, 0.26f, theme),
+        generateInfinityIcon(256, 0.0f, theme),
+        generateInfinityIcon(64, 0.0f, theme),
+        generateInfinityIcon(32, 0.0f, theme),
     };
 
     GLFWimage images[3];
@@ -345,35 +350,5 @@ inline void applyAppIcon(GLFWwindow *window, IconTheme theme = IconTheme::Paper)
 
 #ifdef __APPLE__
     setMacDockIconRGBA(icons[0].pixels.data(), icons[0].width, icons[0].height);
-#endif
-}
-
-// Optional: call once per frame with glfwGetTime(). Re-renders only ~10x/second
-// and replays a sheen sweep every `periodSeconds`. Handy for a "build finished"
-// flourish or a splash screen; for a permanent animation keep the fps low.
-inline void tickAppIcon(GLFWwindow *window,
-                        double timeSeconds,
-                        double fps = 10.0,
-                        double periodSeconds = 6.0,
-                        IconTheme theme = IconTheme::Paper) {
-    if (!window) {
-        return;
-    }
-
-    static long long lastFrame = -1;
-    const auto frame = static_cast<long long>(timeSeconds * fps);
-    if (frame == lastFrame) {
-        return;
-    }
-    lastFrame = frame;
-
-    const auto phase = static_cast<float>(std::fmod(timeSeconds, periodSeconds) / periodSeconds);
-    GeneratedIcon icon = generateInfinityIcon(96, phase, theme);
-
-    GLFWimage image{icon.width, icon.height, icon.pixels.data()};
-    glfwSetWindowIcon(window, 1, &image);
-
-#ifdef __APPLE__
-    setMacDockIconRGBA(icon.pixels.data(), icon.width, icon.height);
 #endif
 }
