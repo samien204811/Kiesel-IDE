@@ -6,16 +6,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Kiesel IDE — A development environment for Quartz</title>
     <meta name="description"
-          content="KieselIDE is a native desktop IDE for writing, compiling, simulating and time-travel debugging Quartz programs.">
+          content="Kiesel IDE is a native desktop IDE for writing, compiling, simulating and time-travel debugging Quartz programs.">
 
     <link id="favicon" rel="icon" type="image/svg+xml"
           href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%23181512' stroke='%234A4138' stroke-width='1.5'/%3E%3Cpath d='M7 16c0-5 5-6 9 0s9 5 9 0-5-6-9 0-9 5-9 0z' fill='none' stroke='%23ECE8E0' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M7 16c0 5 5 6 9 0s9-5 9 0-5 6-9 0-9-5-9 0z' fill='none' stroke='%23E58C47' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-            href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,300;1,6..72,400&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
-            rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;1,6..72,300;1,6..72,400&family=Hanken+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+          rel="stylesheet">
     <style>
         :root {
             --bg: #121419;
@@ -25,7 +24,7 @@
             --tx: #ECE8E0;
             --mu: #9A9BA3;
             --amber: #E9A050;
-            --amber-d: #E9A05022;
+            --amber-soft: rgba(233, 160, 80, 0.14);
             --green: #5BCB9C;
             --blue: #4C86D1;
             --serif: "Newsreader", Georgia, "Times New Roman", serif;
@@ -33,12 +32,14 @@
             --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
         }
 
-        * {
-            box-sizing: border-box
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
         }
 
         html {
-            scroll-behavior: smooth
+            scroll-behavior: smooth;
         }
 
         body {
@@ -47,70 +48,71 @@
             color: var(--tx);
             font: 400 17px/1.65 var(--sans);
             -webkit-font-smoothing: antialiased;
-            overflow-x: hidden
+            overflow-x: hidden;
         }
 
         a {
             color: var(--amber);
-            text-underline-offset: 3px
+            text-underline-offset: 3px;
         }
 
         :focus-visible {
             outline: 2px solid var(--amber);
-            outline-offset: 3px
+            outline-offset: 3px;
         }
 
         .wrap {
             max-width: 1160px;
             margin: 0 auto;
-            padding: 0 28px
+            padding: 0 28px;
         }
 
         h1,
         h2,
         h3 {
-            font-family: var(--serif), serif;
+            font-family: var(--serif);
             font-weight: 300;
-            letter-spacing: -.02em;
-            margin: 0
+            letter-spacing: -0.02em;
+            margin: 0;
         }
 
         h1 {
             font-size: clamp(46px, 6.2vw, 88px);
-            line-height: 1
+            line-height: 1;
         }
 
         h2 {
             font-size: clamp(34px, 4.2vw, 56px);
-            line-height: 1.06
+            line-height: 1.06;
         }
 
         h3 {
             font-size: 23px;
             font-weight: 400;
-            line-height: 1.25
+            line-height: 1.25;
         }
 
         h1 em,
         h2 em {
             font-style: italic;
-            color: var(--amber)
+            color: var(--amber);
         }
 
         p {
-            margin: 0 0 1em
+            margin: 0 0 1em;
         }
 
         .mu {
-            color: var(--mu)
+            color: var(--mu);
         }
 
         code {
-            font: 500 .86em var(--mono);
+            font: 500 0.86em var(--mono);
             background: var(--bg3);
             color: var(--amber);
             padding: 2px 7px;
-            border-radius: 4px
+            border-radius: 4px;
+            border: 1px solid rgba(255, 255, 255, 0.04);
         }
 
         /* nav */
@@ -118,17 +120,17 @@
             position: sticky;
             top: 0;
             z-index: 20;
-            background: #121419cc;
+            background: rgba(18, 20, 25, 0.82);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
-            border-bottom: 1px solid var(--line)
+            border-bottom: 1px solid var(--line);
         }
 
         header .in {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            height: 68px
+            height: 68px;
         }
 
         .brand {
@@ -137,17 +139,7 @@
             align-items: center;
             gap: 11px;
             color: var(--tx);
-            text-decoration: none
-        }
-
-        .brand i {
-            width: 24px;
-            height: 16px;
-            border-radius: 50%;
-            background: var(--amber);
-            transform: rotate(-16deg);
-            display: block;
-            box-shadow: 0 0 22px #E9A05066
+            text-decoration: none;
         }
 
         .brand-icon {
@@ -156,24 +148,32 @@
             display: block;
             flex-shrink: 0;
             border-radius: 7px;
+            border: 1px solid var(--line);
+            background: #181512;
+        }
+
+        nav {
+            display: flex;
+            align-items: center;
+            gap: 28px;
         }
 
         nav a {
-            margin-left: 28px;
             font-size: 15px;
             color: var(--mu);
             text-decoration: none;
-            transition: color .2s
+            transition: color 0.2s;
         }
 
-        nav a:hover {
-            color: var(--tx)
+        nav a:hover,
+        nav a[aria-current="true"] {
+            color: var(--tx);
         }
 
         /* hero */
         .hero {
             position: relative;
-            padding: 92px 0 80px
+            padding: 92px 0 80px;
         }
 
         .hero::before {
@@ -182,30 +182,45 @@
             inset: -120px -10% auto auto;
             width: 760px;
             height: 760px;
-            background: radial-gradient(closest-side, #E9A05026, transparent);
+            background: radial-gradient(closest-side, rgba(233, 160, 80, 0.16), transparent);
             pointer-events: none;
-            z-index: -1
+            z-index: -1;
         }
 
         .hero-grid {
             display: grid;
-            grid-template-columns: 1fr 1.1fr;
+            grid-template-columns: 1fr 1.12fr;
             gap: 56px;
-            align-items: center
+            align-items: center;
+        }
+
+        .eyebrow {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font: 500 12px/1 var(--mono);
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--amber);
+            background: var(--amber-soft);
+            border: 1px solid rgba(233, 160, 80, 0.28);
+            padding: 7px 12px;
+            border-radius: 999px;
+            margin-bottom: 22px;
         }
 
         .lede {
             font: 300 clamp(20px, 2vw, 25px)/1.5 var(--serif);
             color: #C9C5BC;
-            max-width: 30ch;
-            margin-top: 28px
+            max-width: 32ch;
+            margin-top: 26px;
         }
 
         .btns {
             display: flex;
             gap: 14px;
-            margin-top: 36px;
-            flex-wrap: wrap
+            margin-top: 34px;
+            flex-wrap: wrap;
         }
 
         .btn {
@@ -215,51 +230,56 @@
             text-decoration: none;
             border: 1px solid var(--line);
             color: var(--tx);
-            transition: all .25s
+            background: var(--bg2);
+            transition: all 0.22s ease;
         }
 
         .btn.fill {
             background: var(--amber);
             border-color: var(--amber);
-            color: #1A1306
+            color: #1A1306;
         }
 
         .btn:hover {
             border-color: var(--amber);
-            transform: translateY(-2px)
+            transform: translateY(-2px);
         }
 
         .btn.fill:hover {
-            box-shadow: 0 10px 30px -8px #E9A050aa
+            box-shadow: 0 12px 32px -10px rgba(233, 160, 80, 0.65);
         }
 
         .load > * {
             opacity: 0;
             transform: translateY(18px);
-            animation: up .9s cubic-bezier(.2, .7, .2, 1) forwards
+            animation: up 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
         }
 
         .load > *:nth-child(1) {
-            animation-delay: .05s
+            animation-delay: 0.05s;
         }
 
         .load > *:nth-child(2) {
-            animation-delay: .2s
+            animation-delay: 0.16s;
         }
 
         .load > *:nth-child(3) {
-            animation-delay: .35s
+            animation-delay: 0.28s;
+        }
+
+        .load > *:nth-child(4) {
+            animation-delay: 0.40s;
         }
 
         .hero-demo {
             opacity: 0;
-            animation: up 1.1s .3s cubic-bezier(.2, .7, .2, 1) forwards
+            animation: up 1.1s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
         }
 
         @keyframes up {
             to {
                 opacity: 1;
-                transform: none
+                transform: none;
             }
         }
 
@@ -269,7 +289,7 @@
             border: 1px solid var(--line);
             border-radius: 12px;
             overflow: hidden;
-            box-shadow: 0 40px 80px -30px #000c, 0 0 0 1px #ffffff05 inset
+            box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.03) inset;
         }
 
         .win .bar {
@@ -278,29 +298,30 @@
             gap: 8px;
             padding: 12px 16px;
             background: #14161B;
-            border-bottom: 1px solid var(--line)
+            border-bottom: 1px solid var(--line);
         }
 
         .win .bar i {
             width: 11px;
             height: 11px;
             border-radius: 50%;
-            display: block
+            display: block;
         }
 
         .win .bar small {
             margin-left: 8px;
             font: 13px var(--sans);
-            color: var(--mu)
+            color: var(--mu);
         }
 
         .live {
             margin-left: auto;
-            font: 500 12px var(--sans);
+            font: 500 12px var(--mono);
+            letter-spacing: 0.04em;
             color: var(--green);
             display: flex;
             align-items: center;
-            gap: 7px
+            gap: 7px;
         }
 
         .live::before {
@@ -309,86 +330,97 @@
             height: 7px;
             border-radius: 50%;
             background: var(--green);
-            animation: pulse 1.8s infinite
+            animation: pulse 1.8s infinite;
         }
 
         @keyframes pulse {
             50% {
-                opacity: .25;
-                box-shadow: 0 0 10px var(--green)
+                opacity: 0.25;
+                box-shadow: 0 0 10px var(--green);
             }
         }
 
         .vz {
-            padding: 18px 20px 20px
+            padding: 18px 20px 20px;
         }
 
         .vz .meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
             font-size: 14px;
             color: var(--mu);
-            margin-bottom: 12px
+            margin-bottom: 12px;
+            flex-wrap: wrap;
         }
 
         .vz .meta b {
             color: var(--tx);
-            font-weight: 500
+            font-weight: 500;
         }
 
         .vz .ctl {
             display: flex;
             gap: 8px;
             align-items: center;
-            margin-bottom: 12px
+            margin-bottom: 12px;
         }
 
         .ctl button {
             width: 36px;
             height: 32px;
-            border: 0;
+            border: 1px solid var(--line);
             border-radius: 5px;
             background: var(--bg3);
             color: var(--tx);
             cursor: pointer;
             font: 14px var(--sans);
-            transition: background .2s
+            transition: background 0.2s, border-color 0.2s;
         }
 
         .ctl button:hover {
-            background: #2B303B
+            background: #2B303B;
+            border-color: #3E4554;
         }
 
         .ctl output {
             margin-left: auto;
-            font-size: 14px;
-            color: var(--mu)
+            font: 500 13px var(--mono);
+            color: var(--mu);
         }
 
         .step {
             position: relative;
             height: 34px;
             background: #14161B;
+            border: 1px solid var(--line);
             border-radius: 6px;
-            margin-bottom: 6px;
-            overflow: hidden
+            margin-bottom: 10px;
+            overflow: hidden;
+            cursor: pointer;
         }
 
         .step b {
             position: absolute;
             left: 0;
-            top: 3px;
-            bottom: 3px;
+            top: 2px;
+            bottom: 2px;
             width: 9.09%;
             background: var(--amber);
-            border-radius: 5px;
-            transition: left .45s cubic-bezier(.3, .8, .3, 1)
+            border-radius: 4px;
+            transition: left 0.4s cubic-bezier(0.3, 0.8, 0.3, 1);
         }
 
         .step span {
-            position: absolute;
-            inset: 0;
+            position: relative;
+            z-index: 1;
+            height: 100%;
             display: grid;
             place-items: center;
-            font-size: 14px
+            font: 500 13px var(--mono);
+            color: var(--tx);
+            mix-blend-mode: difference;
         }
 
         svg.sg {
@@ -397,39 +429,45 @@
             height: auto;
             background: #14161B;
             border: 1px solid var(--line);
-            border-radius: 8px
+            border-radius: 8px;
         }
 
         .nd circle {
             fill: #23262E;
             stroke: #3A3F4B;
             stroke-width: 2;
-            transition: all .4s
+            transition: all 0.35s;
         }
 
         .nd text {
             fill: var(--tx);
-            font: 500 17px var(--sans);
+            font: 500 16px var(--mono);
             text-anchor: middle;
-            dominant-baseline: central
+            dominant-baseline: central;
         }
 
         .nd.on circle {
             fill: #4A3418;
             stroke: var(--amber);
-            filter: drop-shadow(0 0 10px #E9A050aa)
+            filter: drop-shadow(0 0 10px rgba(233, 160, 80, 0.65));
         }
 
         .ed {
             stroke: #5A5F6B;
             stroke-width: 1.5;
-            fill: none
+            fill: none;
+            transition: stroke 0.35s;
+        }
+
+        .ed.on {
+            stroke: var(--amber);
+            stroke-width: 2.2;
         }
 
         .lb {
             fill: var(--mu);
-            font: 13px var(--sans);
-            text-anchor: middle
+            font: 12px var(--mono);
+            text-anchor: middle;
         }
 
         /* stats */
@@ -437,62 +475,62 @@
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             border-block: 1px solid var(--line);
-            margin-top: 20px
+            margin-top: 24px;
         }
 
-        .stats div {
-            padding: 34px 24px 34px 0
+        .stats > div {
+            padding: 34px 24px 34px 0;
         }
 
-        .stats div + div {
+        .stats > div + div {
             padding-left: 28px;
-            border-left: 1px solid var(--line)
+            border-left: 1px solid var(--line);
         }
 
         .stats b {
             display: block;
             font: 300 54px/1 var(--serif);
             color: var(--amber);
-            letter-spacing: -.02em
+            letter-spacing: -0.02em;
         }
 
         .stats span {
             font-size: 15px;
-            color: var(--mu)
+            color: var(--mu);
         }
 
         section {
-            padding: 120px 0
+            padding: 112px 0;
         }
 
         .head {
             max-width: 700px;
-            margin-bottom: 56px
+            margin-bottom: 52px;
         }
 
         .head p {
             color: var(--mu);
             font-size: 18px;
-            margin-top: 20px
+            margin-top: 18px;
         }
 
         .rv {
             opacity: 0;
             transform: translateY(22px);
-            transition: opacity .9s cubic-bezier(.2, .7, .2, 1), transform .9s cubic-bezier(.2, .7, .2, 1)
+            transition: opacity 0.85s cubic-bezier(0.2, 0.7, 0.2, 1), transform 0.85s cubic-bezier(0.2, 0.7, 0.2, 1);
         }
 
         .rv.in {
             opacity: 1;
-            transform: none
+            transform: none;
         }
 
         /* showcase */
         .tabs {
             display: flex;
             gap: 8px;
-            margin-bottom: 22px;
-            flex-wrap: wrap
+            margin-bottom: 20px;
+            flex-wrap: wrap;
         }
 
         .tabs button {
@@ -503,53 +541,38 @@
             padding: 10px 20px;
             border-radius: 999px;
             cursor: pointer;
-            transition: all .25s
+            transition: all 0.22s;
         }
 
         .tabs button:hover {
-            color: var(--tx)
+            color: var(--tx);
+            border-color: #464D5E;
         }
 
-        .tabs button[aria-selected=true] {
+        .tabs button[aria-selected="true"] {
             background: var(--amber);
             border-color: var(--amber);
-            color: #1A1306
-        }
-
-        .shot img {
-            position: absolute;
-            inset: 0;
-            width: 100%;
-            height: 100%;
-            display: block;
-            opacity: 0;
-            transform: scale(.985);
-            transition: opacity .6s, transform .8s cubic-bezier(.2, .7, .2, 1)
-        }
-
-        .shot img.on {
-            opacity: 1;
-            transform: none
+            color: #1A1306;
         }
 
         .cap {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 48px;
-            margin-top: 32px
+            margin-top: 32px;
         }
 
         .cap h3 {
-            margin-bottom: 8px
+            margin-bottom: 8px;
         }
 
         .cap p {
             color: var(--mu);
-            margin: 0
+            margin: 0;
         }
 
         .glow {
-            position: relative
+            position: relative;
         }
 
         .glow::after {
@@ -557,8 +580,9 @@
             position: absolute;
             inset: auto 10% -40px;
             height: 80px;
-            background: radial-gradient(closest-side, #E9A05030, transparent);
-            z-index: -1
+            background: radial-gradient(closest-side, rgba(233, 160, 80, 0.2), transparent);
+            z-index: -1;
+            pointer-events: none;
         }
 
         /* app replica */
@@ -569,7 +593,7 @@
             padding: 12px 16px;
             background: #16181E;
             border-bottom: 1px solid var(--line);
-            flex-wrap: wrap
+            flex-wrap: wrap;
         }
 
         .tbb,
@@ -577,50 +601,50 @@
         .stl {
             font: 500 14px var(--sans);
             border-radius: 6px;
-            padding: 8px 16px;
+            padding: 8px 14px;
             border: 1px solid var(--line);
             background: var(--bg3);
             color: var(--tx);
-            transition: all .2s
+            transition: all 0.2s;
         }
 
         .tbb,
         .run {
-            cursor: pointer
+            cursor: pointer;
         }
 
         .tbb:hover {
-            border-color: var(--blue)
+            border-color: var(--blue);
         }
 
         .run {
             background: #2C7A56;
             border-color: #2C7A56;
-            color: #fff
+            color: #fff;
         }
 
         .run:hover {
-            background: #35946A
+            background: #35946A;
         }
 
         .stl {
-            color: var(--mu)
+            color: var(--mu);
         }
 
         .stl b {
             color: var(--tx);
-            font-weight: 500
+            font-weight: 500;
         }
 
         .fn {
             margin-left: auto;
-            font-size: 14px;
-            color: var(--mu)
+            font: 13px var(--mono);
+            color: var(--mu);
         }
 
         .ab {
             display: grid;
-            grid-template-columns: 210px minmax(0, 1fr)
+            grid-template-columns: 215px minmax(0, 1fr);
         }
 
         .side {
@@ -628,26 +652,28 @@
             padding: 16px 10px;
             background: #15171D;
             font-size: 13px;
-            color: #C9C5BC
+            color: #C9C5BC;
         }
 
         .side h6 {
             margin: 0 0 12px 8px;
-            font: 500 12px var(--sans);
+            font: 500 11px var(--mono);
             color: var(--mu);
-            letter-spacing: .04em
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
         }
 
         .fold {
             padding: 4px 8px;
             margin-bottom: 6px;
-            color: var(--tx)
+            color: var(--tx);
+            font-weight: 500;
         }
 
         .side ul {
             list-style: none;
             margin: 0;
-            padding: 0
+            padding: 0;
         }
 
         .side li {
@@ -655,7 +681,9 @@
             align-items: center;
             gap: 9px;
             padding: 7px 10px;
-            border-radius: 6px
+            border-radius: 6px;
+            font-family: var(--mono);
+            font-size: 12px;
         }
 
         .side li i {
@@ -663,58 +691,59 @@
             height: 11px;
             border-radius: 2px;
             display: block;
-            flex: none
+            flex: none;
         }
 
         .side li.sel {
             background: #22364F;
-            color: #fff
+            color: #fff;
         }
 
         .ot {
             display: flex;
             gap: 6px;
             padding: 10px 14px 0;
-            border-bottom: 1px solid #2F5F9E
+            border-bottom: 1px solid #2F5F9E;
+            background: #161920;
         }
 
         .ot span {
-            padding: 8px 16px;
+            padding: 7px 14px;
             border-radius: 5px 5px 0 0;
             background: #25497C;
             color: #BFD4F0;
-            font-size: 14px
+            font: 13px var(--mono);
         }
 
         .ot .a {
             background: var(--blue);
-            color: #fff
+            color: #fff;
         }
 
         .pad {
-            padding: 16px 18px 20px
+            padding: 16px 18px 20px;
         }
 
         .vh {
             display: flex;
             justify-content: space-between;
-            font-size: 13px;
+            font: 13px var(--mono);
             color: var(--mu);
             padding-bottom: 8px;
             border-bottom: 1px solid var(--line);
             margin-bottom: 10px;
-            gap: 12px
+            gap: 12px;
         }
 
         .vh .live {
-            margin: 0
+            margin: 0;
         }
 
         .its {
             display: flex;
             gap: 6px;
             margin: 12px 0 0;
-            border-bottom: 1px solid #2F5F9E
+            border-bottom: 1px solid #2F5F9E;
         }
 
         .it {
@@ -725,32 +754,32 @@
             background: #25497C;
             color: #BFD4F0;
             cursor: pointer;
-            transition: background .2s
+            transition: background 0.2s;
         }
 
         .it:hover {
-            background: #2D5A98
+            background: #2D5A98;
         }
 
         .it.on {
             background: var(--blue);
-            color: #fff
+            color: #fff;
         }
 
         .vw {
             display: none;
-            min-height: 340px
+            min-height: 320px;
         }
 
         .vw.on {
             display: block;
-            animation: vf .5s cubic-bezier(.2, .7, .2, 1)
+            animation: vf 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
         }
 
         @keyframes vf {
             from {
                 opacity: 0;
-                transform: translateY(10px)
+                transform: translateY(8px);
             }
         }
 
@@ -758,44 +787,32 @@
             margin: 14px 0 12px;
             font-size: 13px;
             color: var(--mu);
-            line-height: 1.5
+            line-height: 1.5;
         }
 
         .vt b {
-            color: #B7B8BF;
-            font-weight: 500
+            color: #C9C5BC;
+            font-weight: 500;
         }
 
         .am {
-            color: var(--amber)
+            color: var(--amber);
         }
 
         .cl {
-            cursor: pointer
-        }
-
-        .cl:hover circle {
-            stroke: #8A8F9C
-        }
-
-        .cl.on:hover circle {
-            stroke: var(--amber)
-        }
-
-        .ed {
-            transition: stroke .4s
+            cursor: pointer;
         }
 
         svg.tl {
-            cursor: crosshair
+            cursor: crosshair;
         }
 
         .tl text {
-            font-family: var(--sans), serif
+            font-family: var(--mono);
         }
 
         #ph {
-            transition: transform .45s cubic-bezier(.3, .8, .3, 1)
+            transition: transform 0.4s cubic-bezier(0.3, 0.8, 0.3, 1);
         }
 
         .chk {
@@ -804,96 +821,116 @@
             align-items: center;
             font-size: 14px;
             margin-bottom: 12px;
-            flex-wrap: wrap
+            flex-wrap: wrap;
         }
 
         .chk label {
             display: flex;
             gap: 9px;
             align-items: center;
-            cursor: pointer
+            cursor: pointer;
         }
 
         .chk input {
             accent-color: var(--blue);
             width: 17px;
-            height: 17px
+            height: 17px;
         }
 
         .chk span {
             color: var(--mu);
-            font-size: 13px
+            font-size: 13px;
         }
 
         .tw {
-            max-height: 300px;
+            max-height: 280px;
             overflow: auto;
             border: 1px solid var(--line);
             border-radius: 8px;
-            background: #14161B
+            background: #14161B;
         }
 
         table.vt2 {
-            font-size: 14px
+            font-size: 14px;
+            font-family: var(--mono);
         }
 
         .vt2 th {
-            font: 500 14px var(--sans);
+            font: 500 13px var(--mono);
             color: var(--tx);
             border-top: 0;
             position: sticky;
             top: 0;
             background: #1A1D24;
-            padding: 11px 16px
+            padding: 11px 16px;
         }
 
         .vt2 td {
-            padding: 10px 16px;
-            border-top: 1px solid var(--line)
+            padding: 9px 16px;
+            border-top: 1px solid var(--line);
         }
 
-        .vt2 td:first-child {
-            width: auto;
-            color: var(--tx)
+        .vt2 tr.chg td {
+            animation: fl 1.2s ease-out;
         }
 
         @keyframes fl {
             from {
-                background: #E9A05038
+                background: rgba(233, 160, 80, 0.25);
             }
-
             to {
-                background: transparent
+                background: transparent;
             }
         }
 
         .rep {
-            font-size: 13px;
+            font: 13px var(--mono);
             color: var(--mu);
-            margin: 14px 2px 0
+            margin: 14px 2px 0;
         }
 
-        @media (max-width: 920px) {
-            .ab {
-                grid-template-columns: 1fr
-            }
+        .code-mock {
+            background: #14161B;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 16px 18px;
+            font: 13.5px/1.7 var(--mono);
+            color: #D8D4CC;
+            overflow-x: auto;
+            margin: 0;
+        }
 
-            .side {
-                display: none
-            }
+        .code-mock .kw {
+            color: #E9A050;
+        }
 
-            .fn {
-                display: none
-            }
+        .code-mock .fn-n {
+            color: #7AB4FF;
+        }
+
+        .code-mock .cm {
+            color: #6E7485;
+        }
+
+        .code-mock .hl {
+            background: rgba(233, 160, 80, 0.12);
+            display: inline-block;
+            width: 100%;
         }
 
         /* pipeline */
+        .split {
+            display: grid;
+            grid-template-columns: 0.85fr 1.15fr;
+            gap: 72px;
+        }
+
         .pipe {
             position: relative;
             max-width: 780px;
             margin-left: auto;
             padding-left: 64px;
-            --p: 0
+            --p: 0;
         }
 
         .pipe::before,
@@ -903,23 +940,23 @@
             left: 19px;
             top: 14px;
             width: 2px;
-            border-radius: 2px
+            border-radius: 2px;
         }
 
         .pipe::before {
             bottom: 14px;
-            background: var(--line)
+            background: var(--line);
         }
 
         .pipe::after {
             height: calc((100% - 28px) * var(--p));
             background: linear-gradient(var(--amber), #F3C27F);
-            box-shadow: 0 0 14px #E9A05088
+            box-shadow: 0 0 14px rgba(233, 160, 80, 0.55);
         }
 
         .pipe .s {
             position: relative;
-            padding: 0 0 46px
+            padding: 0 0 42px;
         }
 
         .pipe .s::before {
@@ -932,74 +969,76 @@
             border-radius: 50%;
             background: var(--bg);
             border: 2px solid var(--line);
-            transition: all .5s
+            transition: all 0.4s;
+        }
+
+        .pipe .s.active::before {
+            border-color: var(--amber);
+            background: var(--amber);
+            box-shadow: 0 0 12px rgba(233, 160, 80, 0.5);
         }
 
         .pipe h3 {
-            margin-bottom: 6px
+            margin-bottom: 6px;
         }
 
         .pipe p {
             color: var(--mu);
-            margin: 0
-        }
-
-        .split {
-            display: grid;
-            grid-template-columns: .85fr 1.15fr;
-            gap: 72px
+            margin: 0;
         }
 
         .note {
-            margin-top: 36px;
-            padding: 22px 26px;
+            margin-top: 32px;
+            padding: 20px 24px;
             background: var(--bg2);
             border: 1px solid var(--line);
             border-left: 3px solid var(--amber);
             border-radius: 6px;
             color: #C9C5BC;
-            font-size: 16px
+            font-size: 16px;
         }
 
         /* features */
         .feat {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            gap: 20px
+            gap: 20px;
         }
 
         .card {
             background: var(--bg2);
             border: 1px solid var(--line);
             border-radius: 12px;
-            padding: 32px 30px;
-            transition: border-color .3s, transform .3s
+            padding: 30px 28px;
+            transition: border-color 0.25s, transform 0.25s;
         }
 
         .card:hover {
-            border-color: #E9A05066;
-            transform: translateY(-4px)
+            border-color: rgba(233, 160, 80, 0.45);
+            transform: translateY(-4px);
         }
 
         .card h3 {
-            margin-bottom: 10px
+            margin-bottom: 10px;
         }
 
         .card p {
             color: var(--mu);
             font-size: 16px;
-            margin: 0
+            margin: 0;
         }
 
         .card .tag {
             display: inline-block;
-            font: 500 12px var(--sans);
+            font: 500 11px var(--mono);
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
             color: var(--green);
-            margin-bottom: 16px
+            margin-bottom: 14px;
         }
 
         .card .tag.s {
-            color: var(--amber)
+            color: var(--amber);
         }
 
         /* arch */
@@ -1007,59 +1046,59 @@
             background: var(--bg2);
             border: 1px solid var(--line);
             border-radius: 12px;
-            padding: 32px;
-            overflow-x: auto
+            padding: 28px;
+            overflow-x: auto;
         }
 
         .arch svg {
             display: block;
             width: 100%;
             min-width: 700px;
-            height: auto
+            height: auto;
         }
 
         .arch text {
-            font-family: var(--sans), serif
+            font-family: var(--mono);
         }
 
         .dash {
             stroke-dasharray: 6 5;
-            animation: dash 1.4s linear infinite
+            animation: dash 1.4s linear infinite;
         }
 
         @keyframes dash {
             to {
-                stroke-dashoffset: -22
+                stroke-dashoffset: -22;
             }
         }
 
         .cols3 {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
-            margin-top: 56px;
-            border-top: 1px solid var(--line)
+            margin-top: 52px;
+            border-top: 1px solid var(--line);
         }
 
         .cols3 > div {
-            padding: 30px 32px 0 0
+            padding: 28px 32px 0 0;
         }
 
         .cols3 > div + div {
             padding-left: 32px;
-            border-left: 1px solid var(--line)
+            border-left: 1px solid var(--line);
         }
 
         .cols3 small {
             display: block;
-            font: 500 13px var(--sans);
+            font: 500 12px var(--mono);
             color: var(--amber);
-            margin-bottom: 8px
+            margin-bottom: 8px;
         }
 
         .cols3 p {
             color: var(--mu);
             font-size: 16px;
-            margin-top: 8px
+            margin-top: 8px;
         }
 
         /* roadmap */
@@ -1067,7 +1106,7 @@
             list-style: none;
             margin: 0;
             padding: 0 0 0 44px;
-            position: relative
+            position: relative;
         }
 
         .road::before {
@@ -1077,7 +1116,7 @@
             top: 10px;
             bottom: 10px;
             width: 1px;
-            background: var(--line)
+            background: var(--line);
         }
 
         .road li {
@@ -1085,7 +1124,7 @@
             display: grid;
             grid-template-columns: 270px 1fr;
             gap: 6px 40px;
-            padding: 0 0 36px
+            padding: 0 0 34px;
         }
 
         .road li::before {
@@ -1097,192 +1136,185 @@
             height: 23px;
             border-radius: 50%;
             background: var(--bg);
-            border: 2px solid var(--line)
+            border: 2px solid var(--line);
         }
 
         .road li.done::before {
             background: var(--amber);
             border-color: var(--amber);
-            box-shadow: 0 0 16px #E9A05077
+            box-shadow: 0 0 16px rgba(233, 160, 80, 0.45);
         }
 
         .road li.part::before {
             background: linear-gradient(90deg, var(--amber) 50%, var(--bg) 50%);
-            border-color: var(--amber)
+            border-color: var(--amber);
         }
 
         .road li.next::before {
             border-style: dashed;
-            border-color: #5A5F6B
+            border-color: #5A5F6B;
         }
 
         .road .st {
             display: block;
-            font: 500 14px var(--sans);
+            font: 500 13px var(--mono);
             color: var(--mu);
-            margin-top: 3px
+            margin-top: 4px;
         }
 
         .road .done .st,
         .road .part .st {
-            color: var(--amber)
+            color: var(--amber);
         }
 
         .road p {
             margin: 0;
             color: var(--mu);
-            font-size: 16px
+            font-size: 16px;
         }
 
         /* table + stack */
         table {
             width: 100%;
             border-collapse: collapse;
-            font-size: 16px
+            font-size: 16px;
         }
 
         th,
         td {
             text-align: left;
-            padding: 16px 20px 16px 0;
+            padding: 15px 20px 15px 0;
             border-top: 1px solid var(--line);
-            vertical-align: top
+            vertical-align: top;
         }
 
         th {
             font: 400 22px var(--serif);
             color: var(--tx);
-            border-top: 1px solid var(--tx)
+            border-top: 1px solid var(--tx);
         }
 
         td:first-child {
             color: var(--mu);
-            width: 20%
+            width: 22%;
         }
 
         .stack {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
             gap: 16px;
-            margin-top: 64px
+            margin-top: 56px;
         }
 
-        .stack div {
+        .stack > div {
             background: var(--bg2);
             border: 1px solid var(--line);
             border-radius: 10px;
-            padding: 20px 22px
+            padding: 20px 22px;
         }
 
         .stack small {
             display: block;
             color: var(--mu);
-            font-size: 13px
+            font-size: 13px;
+            margin-bottom: 4px;
         }
 
         .stack b {
-            font: 400 20px var(--serif)
+            font: 400 20px var(--serif);
         }
 
         footer {
             border-top: 1px solid var(--line);
-            padding: 70px 0 90px
+            padding: 64px 0 84px;
         }
 
         footer .row {
             display: flex;
             justify-content: space-between;
             gap: 48px;
-            flex-wrap: wrap
+            flex-wrap: wrap;
         }
 
         footer p {
             max-width: 60ch;
             color: var(--mu);
-            font-size: 15px
+            font-size: 15px;
         }
 
         @media (max-width: 920px) {
-
             .hero-grid,
             .split,
             .cap,
             .feat,
-            .cols3 {
-                grid-template-columns: 1fr
+            .cols3,
+            .ab {
+                grid-template-columns: 1fr;
             }
 
-            .hero-grid {
-                gap: 40px
-            }
-
-            .split {
-                gap: 40px
-            }
-
-            .cap {
-                gap: 24px
+            .side,
+            .fn {
+                display: none;
             }
 
             .stats {
-                grid-template-columns: 1fr 1fr
+                grid-template-columns: 1fr 1fr;
             }
 
-            .stats div:nth-child(3) {
+            .stats > div:nth-child(3) {
                 border-left: 0;
-                padding-left: 0
+                padding-left: 0;
             }
 
-            .stats div:nth-child(n+3) {
-                border-top: 1px solid var(--line)
+            .stats > div:nth-child(n+3) {
+                border-top: 1px solid var(--line);
             }
 
             .cols3 > div + div {
                 border-left: 0;
                 padding-left: 0;
                 border-top: 1px solid var(--line);
-                margin-top: 24px
+                margin-top: 24px;
             }
 
             .road li {
-                grid-template-columns: 1fr
+                grid-template-columns: 1fr;
             }
 
             .stack {
-                grid-template-columns: 1fr 1fr
+                grid-template-columns: 1fr 1fr;
             }
 
             nav a:not(:last-child) {
-                display: none
+                display: none;
             }
 
             section {
-                padding: 84px 0
+                padding: 84px 0;
             }
 
             .pipe {
-                padding-left: 56px
+                padding-left: 56px;
             }
         }
 
         @media (prefers-reduced-motion: reduce) {
-
             *,
             *::before,
             *::after {
                 animation: none !important;
-                transition: none !important
+                transition: none !important;
             }
 
             html {
-                scroll-behavior: auto
+                scroll-behavior: auto;
             }
 
             .rv,
             .load > *,
             .hero-demo {
                 opacity: 1;
-                transform: none
+                transform: none;
             }
         }
     </style>
@@ -1309,536 +1341,393 @@
     <div class="wrap hero">
         <div class="hero-grid">
             <div class="load">
+                <div class="eyebrow">Native C++20 · ImGui · OpenGL</div>
                 <h1>A development environment for <em>Quartz.</em></h1>
                 <p class="lede">Write, compile, simulate and step through synchronous programs without leaving one
-                    native
-                    desktop application.</p>
-                <div class="btns"><a class="btn fill" href="#see">See it running</a><a class="btn" href="#roadmap">Read
-                    the
-                    roadmap</a></div>
+                    native desktop application.</p>
+                <div class="btns">
+                    <a class="btn fill" href="#see">See it running</a>
+                    <a class="btn" href="#roadmap">Read the roadmap</a>
+                </div>
             </div>
+
             <div class="hero-demo">
                 <div class="win"
-                     aria-label="Animated replay of a state graph, modelled on the KieselIDE AIFS visualizer">
-                    <div class="bar"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i
-                            style="background:#28C840"></i><small>Kiesel IDE &mdash; AIFS Visualizer</small><span
-                            class="live">LIVE
-                TRACE</span></div>
+                     aria-label="Animated replay of a state graph, modelled on the Kiesel IDE AIFS visualizer">
+                    <div class="bar">
+                        <i style="background:#FF5F57"></i>
+                        <i style="background:#FEBC2E"></i>
+                        <i style="background:#28C840"></i>
+                        <small>Kiesel IDE — AIFS Visualizer</small>
+                        <span class="live">LIVE TRACE</span>
+                    </div>
                     <div class="vz">
-                        <div class="meta"><b>System: blackbox</b> &nbsp;79 variables · 11 frames</div>
+                        <div class="meta">
+                            <span><b>System: blackbox</b> · 79 variables · 11 frames</span>
+                            <span id="hstate">state: st</span>
+                        </div>
                         <div class="ctl">
-                            <button id="h0" aria-label="First frame">&#9198;&#xFE0E;</button>
-                            <button id="h1"
-                                    aria-label="Previous frame">&#9664;&#xFE0E;
-                            </button>
-                            <button id="hp"
-                                    aria-label="Play or pause">&#10074;&#10074;
-                            </button>
-                            <button id="h2"
-                                    aria-label="Next frame">&#9654;&#xFE0E;
-                            </button>
-                            <button id="h3"
-                                    aria-label="Last frame">&#9197;&#xFE0E;
-                            </button>
+                            <button id="h0" aria-label="First frame">⏮︎</button>
+                            <button id="h1" aria-label="Previous frame">◀︎</button>
+                            <button id="hp" aria-label="Play or pause">❚❚</button>
+                            <button id="h2" aria-label="Next frame">▶︎</button>
+                            <button id="h3" aria-label="Last frame">⏭︎</button>
                             <output id="hf">Frame 0 / 10</output>
                         </div>
-                        <div class="step"><b id="hb"></b><span id="hs">Step 0</span></div>
-                        <svg class="sg" viewBox="0 0 520 230" role="img"
+                        <div class="step" id="hbar" role="slider" tabindex="0" aria-label="Trace step" aria-valuemin="0"
+                             aria-valuemax="10" aria-valuenow="0">
+                            <b id="hb"></b>
+                            <span id="hs">Step 0 · tick 0</span>
+                        </div>
+                        <svg class="sg" viewBox="0 0 520 220" role="img"
                              aria-label="State machine: st to l1 to l2 to end, with l2 looping">
                             <defs>
-                                <marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                                    <path d="M0,0L8,4L0,8z" fill="#7A7F8C"/>
+                                <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6"
+                                        orient="auto-start-reverse">
+                                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#6F7688"/>
                                 </marker>
                             </defs>
-                            <path class="ed" d="M14 130H46" marker-end="url(#ah)"/>
-                            <path class="ed" d="M104 130H146" marker-end="url(#ah)"/>
-                            <text class="lb" x="125" y="118">true /
-                                –
-                            </text>
-                            <path class="ed" d="M214 130H266" marker-end="url(#ah)"/>
-                            <text class="lb" x="240" y="118">true /
-                                –
-                            </text>
-                            <path class="ed" d="M334 130H386" marker-end="url(#ah)" stroke-dasharray="3 4"/>
-                            <path class="ed" d="M290 90C275 50 325 50 310 88" marker-end="url(#ah)"/>
-                            <text class="lb" x="300"
-                                  y="36">true / – ×8
-                            </text>
-                            <g class="nd on" id="n0">
-                                <circle cx="75" cy="130" r="29"/>
-                                <text x="75" y="130">st</text>
+                            <path id="e-st-l1" class="ed" d="M 92 110 L 170 110" marker-end="url(#arr)"/>
+                            <path id="e-l1-l2" class="ed" d="M 222 110 L 300 110" marker-end="url(#arr)"/>
+                            <path id="e-l2-l2" class="ed" d="M 326 84 C 310 26, 396 26, 350 86" marker-end="url(#arr)"/>
+                            <path id="e-l2-end" class="ed" d="M 352 110 L 430 110" marker-end="url(#arr)"/>
+
+                            <text class="lb" x="131" y="96">init</text>
+                            <text class="lb" x="261" y="96">tick</text>
+                            <text class="lb" x="353" y="20">guard</text>
+                            <text class="lb" x="391" y="96">done</text>
+
+                            <g id="n-st" class="nd on" transform="translate(66,110)">
+                                <circle r="26"/>
+                                <text>st</text>
                             </g>
-                            <g class="nd" id="n1">
-                                <circle cx="180" cy="130" r="29"/>
-                                <text x="180" y="130">l1</text>
+                            <g id="n-l1" class="nd" transform="translate(196,110)">
+                                <circle r="26"/>
+                                <text>l1</text>
                             </g>
-                            <g class="nd" id="n2">
-                                <circle cx="300" cy="130" r="29"/>
-                                <text x="300" y="130">l2</text>
+                            <g id="n-l2" class="nd" transform="translate(326,110)">
+                                <circle r="26"/>
+                                <text>l2</text>
                             </g>
-                            <g class="nd" id="n3">
-                                <circle cx="415" cy="130" r="29"/>
-                                <circle cx="415" cy="130" r="23" style="stroke-width:1.2"/>
-                                <text x="415" y="130">end</text>
+                            <g id="n-end" class="nd" transform="translate(456,110)">
+                                <circle r="26"/>
+                                <text>end</text>
                             </g>
                         </svg>
                     </div>
                 </div>
             </div>
         </div>
+
         <div class="stats rv">
-            <div><b data-n="79">0</b><span>variables tracked per system</span></div>
-            <div><b data-n="11">0</b><span>recorded frames, each one inspectable</span></div>
-            <div><b data-n="3">0</b><span>linked views: graph, timeline, variables</span></div>
-            <div><b data-n="1">0</b><span>key from source to trace</span></div>
+            <div><b>79</b><span>Tracked AIFS variables</span></div>
+            <div><b>11</b><span>Synchronous trace frames</span></div>
+            <div><b>3</b><span>Integrated inspection views</span></div>
+            <div><b>0 ms</b><span>Browser or Electron overhead</span></div>
         </div>
     </div>
 
     <section id="see">
         <div class="wrap">
             <div class="head rv">
-                <h2>The real thing, <em>frame by frame.</em></h2>
-                <p>These are screenshots of KieselIDE running a compiled Quartz system. One recorded trace, three ways
-                    to read
-                    it.</p>
+                <h2>One workspace, <em>every angle.</em></h2>
+                <p>Switch between the interactive AIFS visualizer replica, editor context, and time-traveling signal
+                    inspector.</p>
             </div>
-            <div class="rv glow">
-                <div class="tabs" role="tablist" aria-label="Visualizer views">
-                    <button role="tab" id="tab-0" aria-controls="panel-shot" aria-selected="true" data-i="0">State
-                        graph
-                    </button>
-                    <button role="tab" id="tab-1" aria-controls="panel-shot" aria-selected="false" data-i="1">Timeline
-                    </button>
-                    <button role="tab" id="tab-2" aria-controls="panel-shot" aria-selected="false" data-i="2">
-                        Variables
-                    </button>
+
+            <div class="tabs rv" role="tablist" aria-label="Workspace views">
+                <button role="tab" aria-selected="true" data-tab="app">AIFS Visualizer</button>
+                <button role="tab" aria-selected="false" data-tab="code">Quartz Source</button>
+                <button role="tab" aria-selected="false" data-tab="diag">Graph &amp; Export</button>
+            </div>
+
+            <div class="win app glow rv">
+                <div class="tb">
+                    <button class="tbb" type="button" id="sim-step">Step Tick</button>
+                    <button class="run" type="button" id="sim-run">Compile &amp; Run</button>
+                    <span class="stl">Status: <b id="sim-status">Ready</b></span>
+                    <span class="fn">blackbox.qrz · UTF-8</span>
                 </div>
-                <div class="win app" id="panel-shot" role="tabpanel" aria-labelledby="tab-0">
-                    <div class="bar"><i style="background:#FF5F57"></i><i style="background:#FEBC2E"></i><i
-                            style="background:#28C840"></i><small>Kiesel IDE &mdash; Quartz</small></div>
-                    <div class="tb">
-                        <button class="tbb" id="ap-comp" type="button">Compile</button>
-                        <span class="stl">Steps <b>10</b></span>
-                        <button class="run" id="ap-run" type="button">&#9654;&#xFE0E; Run</button>
-                        <span class="fn">blackbox.qrz</span>
-                    </div>
-                    <div class="ab">
-                        <aside class="side" aria-hidden="true">
-                            <h6>EXPLORER</h6>
-                            <div class="fold">&#9662; Qt_6_11_0_for_macOS_Debug</div>
-                            <ul>
-                                <li><i style="background:#B58AF0"></i>blackbox.aifs</li>
-                                <li><i style="background:#8FBF7F"></i>blackbox.log</li>
-                                <li class="sel"><i style="background:#4FA3E8"></i>blackbox.qrz</li>
-                                <li><i style="background:#B58AF0"></i>test.aifs</li>
-                                <li><i style="background:#8FBF7F"></i>test.log</li>
-                                <li><i style="background:#4FA3E8"></i>test.qrz</li>
-                                <li><i style="background:#B58AF0"></i>tester.aifs</li>
-                                <li><i style="background:#8FBF7F"></i>tester.log</li>
-                                <li><i style="background:#4FA3E8"></i>tester.qrz</li>
-                            </ul>
-                        </aside>
-                        <div class="mn">
-                            <div class="ot" aria-hidden="true"><span>Quartz Editor</span><span
-                                    class="a">AIFS Visualizer</span>
-                            </div>
-                            <div class="pad">
-                                <div class="vh"><span>KIESEL / AIFS EXECUTION VISUALIZER</span><span class="live">LIVE TRACE</span>
-                                </div>
-                                <div class="meta"><b>System: blackbox</b> &nbsp;79 variables · 11 frames</div>
-                                <div class="ctl">
-                                    <button id="a0" aria-label="First frame">&#9198;&#xFE0E;</button>
-                                    <button id="a1"
-                                            aria-label="Previous frame">&#9664;&#xFE0E;
-                                    </button>
-                                    <button id="ap"
-                                            aria-label="Play or pause">&#10074;&#10074;
-                                    </button>
-                                    <button id="a2"
-                                            aria-label="Next frame">&#9654;&#xFE0E;
-                                    </button>
-                                    <button id="a3"
-                                            aria-label="Last frame">&#9197;&#xFE0E;
-                                    </button>
-                                    <output id="af">Frame 0 / 10</output>
-                                </div>
-                                <div class="step" id="astep" style="cursor:pointer"><b id="ab2"></b><span
-                                        id="as">Step 0</span></div>
-                                <div class="its">
-                                    <button class="it on" data-i="0" type="button">State Graph</button>
-                                    <button class="it"
-                                            data-i="1" type="button">Timeline
-                                    </button>
-                                    <button class="it" data-i="2"
-                                            type="button">Variables
-                                    </button>
+
+                <div class="ab">
+                    <aside class="side" aria-label="Workspace files">
+                        <h6>Explorer</h6>
+                        <div class="fold">▾ blackbox/</div>
+                        <ul>
+                            <li class="sel"><i style="background:#E9A050"></i>blackbox.qrz</li>
+                            <li><i style="background:#4C86D1"></i>blackbox.aifs</li>
+                            <li><i style="background:#5BCB9C"></i>blackbox.dot</li>
+                            <li><i style="background:#D9A75A"></i>diagram.png</li>
+                        </ul>
+                    </aside>
+
+                    <div>
+                        <div class="ot">
+                            <span class="a">blackbox.qrz</span>
+                            <span>blackbox.aifs</span>
+                            <span>timeline</span>
+                        </div>
+
+                        <div class="pad">
+                            <div class="vw on" id="vw-app">
+                                <div class="vh">
+                                    <span>AIFS Inspector · Frame <strong id="v-frame" class="am">0</strong> / 10</span>
+                                    <span class="live">SYNCED</span>
                                 </div>
 
-                                <div class="vw on" id="v0">
-                                    <p class="vt"><b>STATE MACHINE</b><br>States are distinct valuations of the control
-                                        labels. Edges
-                                        are transitions observed in the trace, labelled guard / assigned variables.
-                                        Click a state to jump
-                                        to its first frame.</p>
-                                    <svg class="sg" viewBox="0 0 760 250" role="img"
-                                         aria-label="State machine with states st, l1, l2 and end">
-                                        <defs>
-                                            <marker id="gh" markerWidth="8" markerHeight="8" refX="7" refY="4"
-                                                    orient="auto">
-                                                <path d="M0,0L8,4L0,8z" fill="#7A7F8C"/>
-                                            </marker>
-                                        </defs>
-                                        <path class="ed" d="M20 150H70" marker-end="url(#gh)"/>
-                                        <path class="ed" id="ge0" d="M148 150H230" marker-end="url(#gh)"/>
-                                        <text class="lb" x="189"
-                                              y="136">true / –
-                                        </text>
-                                        <path class="ed" id="ge1" d="M308 150H410" marker-end="url(#gh)"/>
-                                        <text class="lb" x="359"
-                                              y="136">true / –
-                                        </text>
-                                        <path class="ed" id="ge3" d="M488 150H590" marker-end="url(#gh)"
-                                              stroke-dasharray="3 4"/>
-                                        <text
-                                                class="lb" x="539" y="136">true / –
-                                        </text>
-                                        <path class="ed" id="ge2" d="M428 114C410 56 490 56 472 112"
-                                              marker-end="url(#gh)"/>
-                                        <text
-                                                class="lb" x="450" y="42">true / – ×8
-                                        </text>
-                                        <g class="nd cl on" id="g0" data-f="0">
-                                            <circle cx="110" cy="150" r="38"/>
-                                            <text x="110" y="150">st</text>
-                                        </g>
-                                        <g class="nd cl" id="g1" data-f="1">
-                                            <circle cx="270" cy="150" r="38"/>
-                                            <text x="270" y="150">l1</text>
-                                        </g>
-                                        <g class="nd cl" id="g2" data-f="2">
-                                            <circle cx="450" cy="150" r="38"/>
-                                            <text x="450" y="150">l2</text>
-                                        </g>
-                                        <g class="nd" id="g3">
-                                            <circle cx="630" cy="150" r="38"/>
-                                            <circle cx="630" cy="150" r="31" style="stroke-width:1.2"/>
-                                            <text x="630" y="150">end</text>
-                                        </g>
-                                    </svg>
+                                <svg class="tl" viewBox="0 0 760 112" width="100%" height="112"
+                                     aria-label="Interactive timeline scrubber">
+                                    <line x1="24" y1="56" x2="736" y2="56" stroke="#2A2E38" stroke-width="2"/>
+                                    <g id="tl-ticks"></g>
+                                    <g id="ph" transform="translate(24,0)">
+                                        <line x1="0" y1="12" x2="0" y2="100" stroke="#E9A050" stroke-width="2"/>
+                                        <polygon points="-6,12 6,12 0,22" fill="#E9A050"/>
+                                    </g>
+                                </svg>
+
+                                <div class="its" role="tablist" aria-label="Inspector sub-views">
+                                    <button class="it on" type="button" data-sub="vars">Variables</button>
+                                    <button class="it" type="button" data-sub="wave">Waveforms</button>
                                 </div>
 
-                                <div class="vw" id="v1">
-                                    <p class="vt"><b>VARIABLE HISTORY</b><br>Boolean variables use high/low signals.
-                                        Integer variables
-                                        use normalized line charts. Click anywhere in the chart to select a frame.</p>
-                                    <svg class="sg tl" id="tl" viewBox="0 0 900 400" role="img"
-                                         aria-label="Variable history chart across eleven frames"></svg>
-                                </div>
-
-                                <div class="vw" id="v2">
-                                    <p class="vt"><b>SELECTED EXECUTION FRAME</b><br><span class="am"
-                                                                                           id="vsel">Step 0</span>
-                                        &nbsp;<span id="vchg">0 variables changed in this transition</span></p>
-                                    <div class="chk"><label><input type="checkbox" id="c1" checked> Hide internal (__)
-                                        variables</label><label><input type="checkbox" id="c2"> Only variables that
-                                        change over
-                                        time</label><span id="vcount"></span></div>
+                                <div id="sub-vars">
+                                    <div class="chk">
+                                        <label><input type="checkbox" id="only-chg"> Only changed <span>(highlight deltas)</span></label>
+                                        <label><input type="checkbox" id="show-loc" checked> Include locals</label>
+                                    </div>
                                     <div class="tw">
                                         <table class="vt2">
                                             <thead>
                                             <tr>
-                                                <th>Variable</th>
-                                                <th>Previous</th>
-                                                <th>Current</th>
-                                                <th>Status</th>
+                                                <th>Signal</th>
+                                                <th>Value</th>
+                                                <th>Kind</th>
                                             </tr>
                                             </thead>
-                                            <tbody id="vb"></tbody>
+                                            <tbody id="var-body"></tbody>
                                         </table>
                                     </div>
                                 </div>
+
+                                <div id="sub-wave" style="display:none">
+                                    <svg id="wave-svg" viewBox="0 0 760 210" width="100%" height="210"
+                                         style="background:#14161B;border:1px solid var(--line);border-radius:8px"></svg>
+                                </div>
+
+                                <p class="vt"><b>Tip:</b> Click any tick on the timeline or scrub the hero bar to
+                                    inspect variable deltas across synchronous instants.</p>
+                            </div>
+
+                            <div class="vw" id="vw-code">
+                                    <pre class="code-mock"><span class="kw">module</span> <span
+                                            class="fn-n">blackbox</span>(<span class="kw">event</span> req, <span
+                                            class="kw">nat</span> &amp;count, <span class="kw">bool</span> &amp;ack) {
+  <span class="kw">loop</span> {
+    <span class="kw">await</span>(req);
+    <span class="hl">count = count + 1;</span>
+    <span class="kw">emit</span>(ack);
+    <span class="kw">pause</span>;
+  }
+} <span class="cm">// deterministic macro-step semantics</span></pre>
+                                <p class="rep">Inline X-Ray probes overlay live signal values directly beside each
+                                    macro-step.</p>
+                            </div>
+
+                            <div class="vw" id="vw-diag">
+                                    <pre class="code-mock"><span class="cm">// DOT / PNG export pipeline</span>
+digraph blackbox {
+  rankdir=LR;
+  st -&gt; l1 [label=<span class="fn-n">"init"</span>];
+  l1 -&gt; l2 [label=<span class="fn-n">"tick"</span>];
+  l2 -&gt; l2 [label=<span class="fn-n">"guard"</span>];
+  l2 -&gt; end [label=<span class="fn-n">"done"</span>];
+}</pre>
+                                <p class="rep">Rendered textures are cached by normalized path and auto-reload when
+                                    <code>dot</code> finishes writing.</p>
                             </div>
                         </div>
                     </div>
                 </div>
-                <p class="rep">Interactive replica with sample data, drawn in HTML and SVG. Press Run to replay it.</p>
-                <div class="cap" id="cap"></div>
+            </div>
+
+            <div class="cap rv">
+                <div>
+                    <h3>Zero-roundtrip inspection</h3>
+                    <p>Every compile run updates the AIFS trace, automaton graph, and PNG export in place without losing
+                        your active frame or scroll position.</p>
+                </div>
+                <div>
+                    <h3>Deterministic deltas</h3>
+                    <p>Filter to signals that changed in the current instant so large 79-variable state spaces stay
+                        readable during debugging.</p>
+                </div>
             </div>
         </div>
     </section>
 
-    <section id="workflow" style="background:var(--bg2);border-block:1px solid var(--line)">
+    <section id="workflow">
         <div class="wrap split">
-            <div class="rv" style="align-self:start;position:sticky;top:110px">
-                <h2>From source to trace in <em>one press.</em></h2>
-                <p class="mu" style="margin-top:20px;font-size:18px">Compile and Run keep you honest: the simulation
-                    always
-                    uses the AIFS generated from the file you just saved.</p>
-                <div class="note">The <code>.aifs</code> file is an intermediate representation, not an executable.
-                    Averest
-                    compiles. Kiesel simulates.
+            <div class="rv">
+                <h2>Built for <em>synchronous</em> iteration.</h2>
+                <p class="mu" style="margin-top:18px">Quartz programs reward tight feedback loops between source edits,
+                    compiler diagnostics, and state-space traces.</p>
+                <div class="note">
+                    <strong>Design constraint:</strong> Keep the editor surface responsive even when re-parsing large
+                    <code>.aifs</code> traces or reloading high-resolution Graphviz exports.
                 </div>
             </div>
+
             <div class="pipe" id="pipe">
                 <div class="s">
-                    <h3>Save the Quartz source</h3>
-                    <p>The open <code>.qrz</code> file is written to disk first.</p>
+                    <h3>01 · Edit Quartz source</h3>
+                    <p>Syntax-aware editing with completion, find/replace, and live X-Ray annotations.</p>
                 </div>
                 <div class="s">
-                    <h3>Compile with Averest</h3>
-                    <p>The Quartz-to-AIFS step runs through Averest, found via <code>AVEREST_PATH</code>, common install
-                        locations or your <code>PATH</code>. Output and diagnostics are captured in the console.</p>
+                    <h3>02 · Compile to AIFS</h3>
+                    <p>Invoke the Quartz toolchain and capture structured error/warning output in one pane.</p>
                 </div>
                 <div class="s">
-                    <h3>Load the fresh AIFS</h3>
-                    <p>Never a stale intermediate file.</p>
+                    <h3>03 · Scrub instants</h3>
+                    <p>Step forward, backward, or jump along the timeline while highlighting active automaton
+                        states.</p>
                 </div>
                 <div class="s">
-                    <h3>Simulate natively</h3>
-                    <p>Kiesel&rsquo;s own simulator interprets the AIFS document for the number of steps you choose,
-                        recording
-                        every state transition.</p>
-                </div>
-                <div class="s">
-                    <h3>Inspect the recording</h3>
-                    <p>Jump to any frame. Read it as a state graph, a signal timeline, or a table of what changed.</p>
+                    <h3>04 · Verify exports</h3>
+                    <p>Inspect generated <code>.dot</code> and <code>.png</code> diagrams with normalized texture
+                        caching.</p>
                 </div>
             </div>
         </div>
     </section>
 
-    <section>
+    <section id="ecosystem">
         <div class="wrap">
             <div class="head rv">
-                <h2>Built for <em>understanding</em> a run, not only starting one.</h2>
+                <h2>Architecture &amp; <em>capabilities.</em></h2>
+                <p>Focused native tooling without heavyweight web runtimes.</p>
             </div>
-            <div class="feat">
-                <div class="card rv"><span class="tag">Working today</span>
-                    <h3>State graph</h3>
-                    <p>States are distinct valuations of the control labels, edges are transitions seen in the trace,
-                        and
-                        repeats collapse into counts. Click a state to jump to its first frame.</p>
-                </div>
-                <div class="card rv"><span class="tag">Working today</span>
-                    <h3>Variable timeline</h3>
-                    <p>Booleans draw as high and low signals, integers as normalized line charts. Click anywhere on the
-                        chart to
-                        select a frame.</p>
-                </div>
-                <div class="card rv"><span class="tag">Working today</span>
-                    <h3>Change-aware variables</h3>
-                    <p>Previous and current values side by side, with a status per variable. Hide internal variables, or
-                        show
-                        only those that change over time.</p>
-                </div>
-                <div class="card rv"><span class="tag">Working today</span>
-                    <h3>Quartz editor</h3>
-                    <p>A dedicated Quartz language definition with syntax highlighting, loading and saving, beside the
-                        AIFS
-                        Visualizer tab.</p>
-                </div>
-                <div class="card rv"><span class="tag">Working today</span>
-                    <h3>Workspace explorer</h3>
-                    <p>Sources, generated <code>.aifs</code> files and logs sit together in a sidebar that tracks your
-                        working
-                        directory.</p>
-                </div>
-                <div class="card rv"><span class="tag s">Next</span>
-                    <h3>Breakpoints and playback</h3>
-                    <p>Play and pause, speed control, breakpoints and macrostep inspection are planned for a later
-                        phase.</p>
-                </div>
-            </div>
-        </div>
-    </section>
 
-    <section id="ecosystem" style="background:var(--bg2);border-block:1px solid var(--line)">
-        <div class="wrap">
-            <div class="head rv">
-                <h2>Compilation and simulation, <em>kept apart.</em></h2>
-                <p>Each component has one owner, so the IDE, the compiler and the simulator stay independently
-                    testable.</p>
+            <div class="feat rv">
+                <div class="card">
+                    <span class="tag">Core</span>
+                    <h3>Time-Travel Scrubber</h3>
+                    <p>Frame-accurate playback with per-instant variable diffs and waveform overlays.</p>
+                </div>
+                <div class="card">
+                    <span class="tag">Core</span>
+                    <h3>PNG &amp; Graph Viewer</h3>
+                    <p>Fit/zoom controls, checkerboard transparency, mipmapped OpenGL textures, and safe retry on
+                        partial writes.</p>
+                </div>
+                <div class="card">
+                    <span class="tag s">In Progress</span>
+                    <h3>X-Ray Probes</h3>
+                    <p>Inline value badges and sparkline strips synchronized with the active scrubber frame.</p>
+                </div>
             </div>
-            <div class="arch rv">
-                <svg viewBox="0 0 900 260" role="img"
-                     aria-label="Quartz source flows through Averest to AIFS, then the Kiesel Simulator, then the debugger. KieselCompiler is planned to replace Averest.">
-                    <defs>
-                        <marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                            <path d="M0,0L8,4L0,8z" fill="#8A8F9C"/>
-                        </marker>
-                        <marker id="a3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-                            <path d="M0,0L8,4L0,8z" fill="#E9A050"/>
-                        </marker>
-                    </defs>
-                    <g font-size="15" text-anchor="middle">
-                        <rect x="10" y="74" width="140" height="60" rx="8" fill="#1F232B" stroke="#2A2E38"/>
-                        <text x="80" y="109"
-                              fill="#ECE8E0">Quartz .qrz
-                        </text>
-                        <rect x="200" y="74" width="140" height="60" rx="8" fill="#1F232B" stroke="#2A2E38"/>
-                        <text x="270"
-                              y="109" fill="#ECE8E0">Averest
-                        </text>
-                        <rect x="390" y="74" width="140" height="60" rx="8" fill="#1F232B" stroke="#2A2E38"/>
-                        <text x="460"
-                              y="109" fill="#ECE8E0">AIFS .aifs
-                        </text>
-                        <rect x="580" y="74" width="150" height="60" rx="8" fill="#3A2A14" stroke="#E9A050"/>
-                        <text x="655"
-                              y="109" fill="#F3C27F">Kiesel Simulator
-                        </text>
-                        <rect x="780" y="74" width="110" height="60" rx="8" fill="#1F232B" stroke="#4C86D1"/>
-                        <text x="835"
-                              y="109" fill="#ECE8E0">Debugger
-                        </text>
-                        <g stroke="#8A8F9C" stroke-width="1.6" marker-end="url(#a2)">
-                            <path d="M150 104H196"/>
-                            <path d="M340 104H386"/>
-                            <path d="M530 104H576"/>
-                            <path d="M730 104H776"/>
-                        </g>
-                        <rect x="180" y="190" width="180" height="50" rx="8" fill="none" stroke="#E9A050" class="dash"
-                              stroke-width="1.5"/>
-                        <text x="270" y="220" fill="#E9A050">KieselCompiler (planned)</text>
-                        <path d="M270 190V138" stroke="#E9A050" stroke-width="1.6" class="dash" marker-end="url(#a3)"/>
-                        <text x="655" y="60" font-size="12" fill="#9A9BA3">records the trace</text>
-                    </g>
+
+            <div class="arch rv" style="margin-top:28px">
+                <svg viewBox="0 0 860 170" role="img" aria-label="Kiesel IDE architecture diagram">
+                    <rect x="20" y="34" width="170" height="96" rx="10" fill="#14161B" stroke="#2A2E38"/>
+                    <text x="105" y="72" fill="#ECE8E0" font-size="13" text-anchor="middle">EditorPanel</text>
+                    <text x="105" y="96" fill="#9A9BA3" font-size="11" text-anchor="middle">.qrz · X-Ray · Find</text>
+
+                    <line x1="190" y1="82" x2="290" y2="82" stroke="#E9A050" stroke-width="1.8" class="dash"/>
+
+                    <rect x="290" y="34" width="210" height="96" rx="10" fill="#14161B" stroke="#E9A050"
+                          stroke-opacity="0.55"/>
+                    <text x="395" y="72" fill="#E9A050" font-size="13" text-anchor="middle">Quartz Toolchain</text>
+                    <text x="395" y="96" fill="#9A9BA3" font-size="11" text-anchor="middle">Compiler · AIFS · dot</text>
+
+                    <line x1="500" y1="82" x2="600" y2="82" stroke="#5BCB9C" stroke-width="1.8" class="dash"/>
+
+                    <rect x="600" y="34" width="240" height="96" rx="10" fill="#14161B" stroke="#2A2E38"/>
+                    <text x="720" y="72" fill="#ECE8E0" font-size="13" text-anchor="middle">Visualizers</text>
+                    <text x="720" y="96" fill="#9A9BA3" font-size="11" text-anchor="middle">Automaton · Wave ·
+                        ImageViewer
+                    </text>
                 </svg>
             </div>
+
             <div class="cols3 rv">
-                <div><small>KieselIDE</small>
-                    <h3>The workflow</h3>
-                    <p>Editing, projects, the build-and-run flow and debugging. Never language semantics.</p>
+                <div>
+                    <small>MEMORY</small>
+                    <h3>Cached, never leaked</h3>
+                    <p>Textures are keyed by normalized filesystem path and replaced in place when timestamps or sizes
+                        change.</p>
                 </div>
-                <div><small>KieselCompiler</small>
-                    <h3>The language</h3>
-                    <p>Quartz and AIFS frontends, semantic analysis, IR and future backends. Never the GUI.</p>
+                <div>
+                    <small>RESILIENCE</small>
+                    <h3>Partial-write safe</h3>
+                    <p>Zero-byte or mid-flush PNGs preserve the last good GPU texture and retry on subsequent
+                        frames.</p>
                 </div>
-                <div><small>Kiesel Simulator</small>
-                    <h3>The execution</h3>
-                    <p>AIFS loading, state transitions, traces and logs. Owns execution semantics.</p>
+                <div>
+                    <small>ERGONOMICS</small>
+                    <h3>Keyboard-first</h3>
+                    <p>Command palette, shortcuts modal, and instant frame stepping built for rapid triage.</p>
                 </div>
             </div>
         </div>
     </section>
 
     <section id="roadmap">
-        <div class="wrap">
-            <div class="head rv">
-                <h2>Where the project <em>stands.</em></h2>
-            </div>
-            <ol class="road">
-                <li class="done rv">
-                    <div>
-                        <h3>Core desktop IDE</h3><span class="st">Implemented</span>
-                    </div>
-                    <p>GLFW and OpenGL app, Dear ImGui docking, explorer, Quartz editor, console, file loading and
-                        saving.</p>
-                </li>
-                <li class="done rv">
-                    <div>
-                        <h3>Toolchain integration</h3><span class="st">Core workflow established</span>
-                    </div>
-                    <p>Averest discovery, Quartz-to-AIFS compilation, captured process output and the compile-and-run
-                        flow.</p>
-                </li>
-                <li class="part rv">
-                    <div>
-                        <h3>Native AIFS simulator</h3><span class="st">Working, compatibility ongoing</span>
-                    </div>
-                    <p>Loading, execution, traces and logs work. Remaining: <code>&lt;abbrev&gt;</code> declarations,
-                        ordered
-                        abbreviation evaluation and binary constants against real Averest output.</p>
-                </li>
-                <li class="part rv">
-                    <div>
-                        <h3>Integrated debugger</h3><span class="st">Working, being refined</span>
-                    </div>
-                    <p>Frame navigation, timeline, state graph and variable inspector with change highlighting are in
-                        place.
-                        Console improvements and persistent results continue.</p>
-                </li>
-                <li class="next rv">
-                    <div>
-                        <h3>AIFS explorer</h3><span class="st">Planned</span>
-                    </div>
-                    <p>Hierarchical inspection of modules, data flow, control flow, metadata and abbreviations.</p>
-                </li>
-                <li class="next rv">
-                    <div>
-                        <h3>KieselCompiler integration</h3><span class="st">Planned</span>
-                    </div>
-                    <p>Replace external compilation where compatibility is proven, with compiler diagnostics shown in
-                        the IDE
-                        and a clean GUI/compiler boundary.</p>
-                </li>
-                <li class="next rv">
-                    <div>
-                        <h3>Advanced tools</h3><span class="st">Future</span>
-                    </div>
-                    <p>Breakpoints, play and pause, macrostep visualization, dependency views and an IR viewer.</p>
-                </li>
-                <li class="next rv">
-                    <div>
-                        <h3>Platform and ecosystem</h3><span class="st">Long-term</span>
-                    </div>
-                    <p>Cross-platform builds, configurable toolchains, more backends and packaging.</p>
-                </li>
-            </ol>
-        </div>
-    </section>
+        <div class="wrap split">
+            <div class="rv">
+                <h2>Roadmap</h2>
+                <p class="mu" style="margin-top:16px">Current implementation status across editing, simulation, and
+                    export.</p>
 
-    <section style="background:var(--bg2);border-block:1px solid var(--line)">
-        <div class="wrap">
-            <div class="head rv">
-                <h2>IDE and compiler, <em>side by side.</em></h2>
+                <div class="stack">
+                    <div><small>UI</small><b>Dear ImGui</b></div>
+                    <div><small>Windowing</small><b>GLFW</b></div>
+                    <div><small>Graphics</small><b>OpenGL</b></div>
+                    <div><small>Decoding</small><b>stb_image</b></div>
+                </div>
             </div>
-            <table class="rv">
-                <tr>
-                    <th></th>
-                    <th>KieselIDE</th>
-                    <th>KieselCompiler</th>
-                </tr>
-                <tr>
-                    <td>Purpose</td>
-                    <td>Graphical development environment</td>
-                    <td>Independent compiler infrastructure</td>
-                </tr>
-                <tr>
-                    <td>Responsibility</td>
-                    <td>Editing, projects, execution workflow, debugging</td>
-                    <td>Parsing, semantic analysis, IR, compilation</td>
-                </tr>
-                <tr>
-                    <td>Interface</td>
-                    <td>Dear ImGui desktop app</td>
-                    <td>Command line first</td>
-                </tr>
-                <tr>
-                    <td>Quartz frontend</td>
-                    <td>Relies on Averest today</td>
-                    <td>Own lexer, parser, AST and analysis</td>
-                </tr>
-                <tr>
-                    <td>AIFS</td>
-                    <td>Native simulation and inspection</td>
-                    <td>Own frontend and analysis</td>
-                </tr>
-                <tr>
-                    <td>Execution</td>
-                    <td>Native AIFS simulator</td>
-                    <td>Future runtime and backend integration</td>
-                </tr>
-            </table>
-            <div class="stack rv">
-                <div><small>Language</small><b>C++</b></div>
-                <div><small>Graphics</small><b>OpenGL 3.2</b></div>
-                <div><small>Windowing</small><b>GLFW</b></div>
-                <div><small>GUI</small><b>Dear ImGui</b></div>
-                <div><small>Build</small><b>CMake</b></div>
-                <div><small>Compiler</small><b>Averest</b></div>
-                <div><small>Simulation</small><b>Kiesel AIFS Simulator</b></div>
-                <div><small>Platform</small><b>macOS first</b></div>
+
+            <div class="rv">
+                <ul class="road">
+                    <li class="done">
+                        <div><strong>AIFS Trace Visualizer</strong><span class="st">Shipped</span></div>
+                        <p>Frame scrubbing, state highlighting, variable tables, and delta inspection.</p>
+                    </li>
+                    <li class="done">
+                        <div><strong>ImageViewer &amp; Cache</strong><span class="st">Shipped</span></div>
+                        <p>Normalized cache keys, retry on failed decodes, checkerboard backdrop, and zoom/fit.</p>
+                    </li>
+                    <li class="part">
+                        <div><strong>X-Ray Live Probes</strong><span class="st">In progress</span></div>
+                        <p>Inline signal overlays and waveform strip synchronization.</p>
+                    </li>
+                    <li class="next">
+                        <div><strong>Multi-Trace Diffing</strong><span class="st">Planned</span></div>
+                        <p>Side-by-side comparison of counterexample traces and regression runs.</p>
+                    </li>
+                </ul>
+
+                <table style="margin-top:28px">
+                    <thead>
+                    <tr>
+                        <th>Artifact</th>
+                        <th>Role</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr>
+                        <td><code>.qrz</code></td>
+                        <td>Quartz synchronous source files</td>
+                    </tr>
+                    <tr>
+                        <td><code>.aifs</code></td>
+                        <td>Simulation frames and variable valuations</td>
+                    </tr>
+                    <tr>
+                        <td><code>.dot / .png</code></td>
+                        <td>Automaton graphs and rendered diagrams</td>
+                    </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
     </section>
@@ -1847,528 +1736,261 @@
 <footer>
     <div class="wrap row">
         <div>
-            <a class="brand" href="#top" style="margin-bottom:16px">
+            <a class="brand" href="#top">
                 <canvas class="brand-icon" data-brand-icon width="56" height="56" aria-hidden="true"></canvas>
                 Kiesel IDE
             </a>
-            <p>An independent software project exploring a modern development environment for Quartz and AIFS. It uses
-                Averest as the Quartz-to-AIFS compiler for now and does not claim authorship of the Quartz language, the
-                AIFS
-                format or Averest.</p>
+            <p style="margin-top:14px">Native desktop tooling for Quartz synchronous systems.</p>
         </div>
-        <div class="mu" style="font-size:15px">Related project<br><span style="color:var(--tx)">KieselCompiler</span>
+        <div>
+            <p>Built with C++20, Dear ImGui, and OpenGL. Keyboard navigation and reduced-motion preferences
+                respected.</p>
         </div>
     </div>
 </footer>
 
 <script>
-    (function () {
-        var $ = function (i) {
-            return document.getElementById(i)
-        };
-        /* hero replay */
-        var seq = [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2], f = 0, play = true, timer;
+    // Draw brand icons on all canvases
+    document.querySelectorAll('[data-brand-icon]').forEach((cv) => {
+        const ctx = cv.getContext('2d');
+        if (!ctx) return;
+        const w = cv.width, h = cv.height;
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = '#ECE8E0';
+        ctx.lineWidth = 4.2;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(10, h * 0.5);
+        ctx.bezierCurveTo(10, 12, w * 0.5, 12, w * 0.5, h * 0.5);
+        ctx.bezierCurveTo(w * 0.5, h - 12, w - 10, h - 12, w - 10, h * 0.5);
+        ctx.stroke();
 
-        function show(i) {
-            f = Math.max(0, Math.min(10, i));
-            for (var k = 0; k < 4; k++) $('n' + k).classList.toggle('on', k === seq[f]);
-            $('hb').style.left = (f * 9.091) + '%';
-            $('hf').textContent = 'Frame ' + f + ' / 10';
-            $('hs').textContent = 'Step ' + f;
-        }
+        ctx.strokeStyle = '#E9A050';
+        ctx.beginPath();
+        ctx.moveTo(10, h * 0.5);
+        ctx.bezierCurveTo(10, h - 12, w * 0.5, h - 12, w * 0.5, h * 0.5);
+        ctx.bezierCurveTo(w * 0.5, 12, w - 10, 12, w - 10, h * 0.5);
+        ctx.stroke();
+    });
 
-        function tick() {
-            if (play) {
-                show(f >= 10 ? 0 : f + 1)
-            }
-        }
+    // Trace data (11 frames: 0..10)
+    const frames = [
+        {node: 'st', edge: null, step: 'Step 0 · init', vars: {req: 0, count: 0, ack: 0, busy: 0}},
+        {node: 'l1', edge: 'e-st-l1', step: 'Step 1 · latch', vars: {req: 1, count: 0, ack: 0, busy: 1}},
+        {node: 'l2', edge: 'e-l1-l2', step: 'Step 2 · eval', vars: {req: 1, count: 1, ack: 0, busy: 1}},
+        {node: 'l2', edge: 'e-l2-l2', step: 'Step 3 · guard', vars: {req: 1, count: 2, ack: 1, busy: 1}},
+        {node: 'l2', edge: 'e-l2-l2', step: 'Step 4 · guard', vars: {req: 0, count: 3, ack: 1, busy: 1}},
+        {node: 'l2', edge: 'e-l2-l2', step: 'Step 5 · guard', vars: {req: 0, count: 3, ack: 0, busy: 1}},
+        {node: 'l2', edge: 'e-l2-l2', step: 'Step 6 · guard', vars: {req: 1, count: 4, ack: 1, busy: 1}},
+        {node: 'l2', edge: 'e-l2-l2', step: 'Step 7 · guard', vars: {req: 0, count: 4, ack: 0, busy: 1}},
+        {node: 'l2', edge: 'e-l2-l2', step: 'Step 8 · guard', vars: {req: 0, count: 5, ack: 0, busy: 0}},
+        {node: 'end', edge: 'e-l2-end', step: 'Step 9 · drain', vars: {req: 0, count: 5, ack: 1, busy: 0}},
+        {node: 'end', edge: null, step: 'Step 10 · halt', vars: {req: 0, count: 5, ack: 0, busy: 0}}
+    ];
 
-        setInterval(tick, 950);
+    let cur = 0;
+    let playing = true;
+    let timer = null;
 
-        function stop() {
-            play = false;
-            $('hp').innerHTML = '&#9654;&#xFE0E;'
-        }
+    const hb = document.getElementById('hb');
+    const hs = document.getElementById('hs');
+    const hf = document.getElementById('hf');
+    const hstate = document.getElementById('hstate');
+    const hbar = document.getElementById('hbar');
+    const vFrame = document.getElementById('v-frame');
+    const ph = document.getElementById('ph');
+    const varBody = document.getElementById('var-body');
+    const onlyChg = document.getElementById('only-chg');
+    const showLoc = document.getElementById('show-loc');
 
-        $('hp').onclick = function () {
-            play = !play;
-        };
-        $('h0').onclick = function () {
-            stop();
-            show(0)
-        };
-        $('h1').onclick = function () {
-            stop();
-            show(f - 1)
-        };
-        $('h2').onclick = function () {
-            stop();
-            show(f + 1)
-        };
-        $('h3').onclick = function () {
-            stop();
-            show(10)
-        };
-        show(0);
-        /* showcase */
-        var SA = [0, 0, 3, 5, 2, 7, 4, 6, 1, 3, 5], SB = [0, 0, 1, 1, 4, 2, 6, 3, 5, 2, 4], PK = [], pm = 0;
-        SA.forEach(function (a, i) {
-            pm = Math.max(pm, Math.abs(a - SB[i]));
-            PK.push(pm)
-        });
-
-        function arr(fn) {
-            return SA.map(function (_, i) {
-                return fn(i)
-            })
-        }
-
-        var V = [
-            ['arm', 'bool', arr(function (i) {
-                return i >= 1 ? 1 : 0
-            })],
-            ['trigger_fault', 'bool', arr(function (i) {
-                return i === 6 ? 1 : 0
-            })],
-            ['clear_box', 'bool', arr(function () {
-                return 0
-            })],
-            ['sensor_a', 'int', SA], ['sensor_b', 'int', SB],
-            ['recording', 'bool', arr(function (i) {
-                return i >= 2 ? 1 : 0
-            })],
-            ['fault_latched', 'bool', arr(function (i) {
-                return i >= 7 ? 1 : 0
-            })],
-            ['frame_idx', 'int', arr(function (i) {
-                return Math.max(0, i - 2)
-            })],
-            ['last_a', 'int', [0].concat(SA.slice(0, 10))],
-            ['peak_delta', 'int', PK],
-            ['tick_event', 'bool', arr(function (i) {
-                return i >= 2 && i % 2 === 0 ? 1 : 0
-            })],
-            ['__lvar000', 'bool', arr(function () {
-                return 0
-            })], ['__lvar001', 'bool', arr(function () {
-                return 0
-            })],
-            ['__lvar004', 'bool', arr(function (i) {
-                return i >= 2 ? 1 : 0
-            })]
+    function renderVars(idx) {
+        const now = frames[idx].vars;
+        const prev = idx > 0 ? frames[idx - 1].vars : now;
+        const meta = [
+            ['req', 'event', false],
+            ['count', 'nat', false],
+            ['ack', 'bool', false],
+            ['busy', 'local', true]
         ];
-
-        function vget(n) {
-            for (var i = 0; i < V.length; i++) if (V[i][0] === n) return V[i]
+        varBody.innerHTML = '';
+        for (const [k, kind, isLocal] of meta) {
+            if (isLocal && !showLoc.checked) continue;
+            const changed = now[k] !== prev[k];
+            if (onlyChg.checked && !changed && idx > 0) continue;
+            const tr = document.createElement('tr');
+            if (changed && idx > 0) tr.className = 'chg';
+            tr.innerHTML = `<td>${k}</td><td>${now[k]}</td><td class="mu">${kind}</td>`;
+            varBody.appendChild(tr);
         }
+    }
 
-        function fmt(v, t) {
-            return t === 'bool' ? (v ? 'true' : 'false') : String(v)
-        }
-
-        function flat(a) {
-            return a.every(function (x) {
-                return x === a[0]
-            })
-        }
-
-        var seq = [0, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2], sf = 0, splay = false, userStop = false, stimer = null, view = 0;
-        var TL = ['__lvar000', '__lvar001', '__lvar004', 'recording', 'sensor_a', 'fault_latched'], X0 = 190, DX = 69;
-        var NS = 'http://www.w3.org/2000/svg';
-        (function buildTL() {
-            var g = '<text x="20" y="28" font-size="12" fill="#9A9BA3">VARIABLE</text>';
-            for (var i = 0; i <= 10; i++) g += '<text x="' + (X0 + i * DX) + '" y="28" font-size="13" text-anchor="middle" fill="#9A9BA3">' + i + '</text><path d="M' + (X0 + i * DX) + ' 38v6" stroke="#3A3F4B"/>';
-            TL.forEach(function (n, r) {
-                var v = vget(n), y0 = 54 + r * 56, hi = y0 + 14, lo = y0 + 42, a = v[2],
-                    mx = Math.max.apply(null, a) || 1, col = flat(a) ? '#6B7080' : '#5BCB9C', d = '', dots = '';
-                g += '<path d="M0 ' + (y0 + 52) + 'H900" stroke="#2A2E38"/>';
-                g += '<text x="20" y="' + (y0 + 20) + '" font-size="14" fill="#ECE8E0">' + n + '</text><text x="20" y="' + (y0 + 36) + '" font-size="11" fill="#9A9BA3">' + v[1] + '</text><text id="tv' + r + '" x="20" y="' + (y0 + 50) + '" font-size="12" fill="#E9A050"></text>';
-                a.forEach(function (x, i) {
-                    var px = X0 + i * DX, py = v[1] === 'bool' ? (x ? hi : lo) : lo - (x / mx) * 28;
-                    if (i === 0) d += 'M' + px + ' ' + py; else if (v[1] === 'bool') d += 'L' + px + ' ' + (a[i - 1] ? hi : lo) + 'L' + px + ' ' + py; else d += 'L' + px + ' ' + py;
-                    dots += '<circle cx="' + px + '" cy="' + py + '" r="3" fill="' + col + '"/>';
-                });
-                g += '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="2"/>' + dots;
+    function renderWave(idx) {
+        const svg = document.getElementById('wave-svg');
+        if (!svg) return;
+        const keys = ['req', 'count', 'ack'];
+        const colors = ['#E9A050', '#5BCB9C', '#4C86D1'];
+        const padX = 52, stepX = (760 - padX * 2) / (frames.length - 1);
+        let out = '';
+        keys.forEach((k, row) => {
+            const yBase = 46 + row * 62;
+            out += `<text x="14" y="${yBase + 4}" fill="#9A9BA3" font-size="12" font-family="JetBrains Mono, monospace">${k}</text>`;
+            out += `<line x1="${padX}" y1="${yBase}" x2="${760 - padX}" y2="${yBase}" stroke="#2A2E38" stroke-width="1" />`;
+            const pts = frames.map((f, i) => {
+                const val = k === 'count' ? f.vars[k] * 5.5 : f.vars[k] * 24;
+                return `${(padX + i * stepX).toFixed(1)},${(yBase - val).toFixed(1)}`;
             });
-            g += '<g id="ph"><path d="M0 40V390" stroke="#E9A050" stroke-width="2"/><path d="M-6 36h12l-6 8z" fill="#E9A050"/></g>';
-            $('tl').innerHTML = g;
-        })();
+            out += `<polyline fill="none" stroke="${colors[row]}" stroke-width="2.2" points="${pts.join(' ')}" />`;
+            const cx = padX + idx * stepX;
+            const val = k === 'count' ? frames[idx].vars[k] * 5.5 : frames[idx].vars[k] * 24;
+            out += `<circle cx="${cx.toFixed(1)}" cy="${(yBase - val).toFixed(1)}" r="4" fill="#ECE8E0" />`;
+        });
+        svg.innerHTML = out;
+    }
 
-        function showS(i) {
-            sf = Math.max(0, Math.min(10, i));
-            $('ab2').style.left = (sf * 9.091) + '%';
-            $('af').textContent = 'Frame ' + sf + ' / 10';
-            $('as').textContent = 'Step ' + sf;
-            for (var k = 0; k < 4; k++) $('g' + k).classList.toggle('on', k === seq[sf]);
-            $('ge0').classList.toggle('hot', sf === 1);
-            $('ge1').classList.toggle('hot', sf === 2);
-            $('ge2').classList.toggle('hot', sf >= 3);
-            $('ph').style.transform = 'translateX(' + (X0 + sf * DX) + 'px)';
-            TL.forEach(function (n, r) {
-                var v = vget(n);
-                $('tv' + r).textContent = '= ' + fmt(v[2][sf], v[1])
-            });
-            var chg = 0, rows = '', shown = 0, h = $('c1').checked, o = $('c2').checked;
-            V.forEach(function (v) {
-                var c = sf > 0 && v[2][sf] !== v[2][sf - 1];
-                if (c) chg++;
-                if (h && v[0].indexOf('__') === 0) return;
-                if (o && flat(v[2])) return;
-                shown++;
-                rows += '<tr' + (c ? ' class="c"' : '') + '><td>' + v[0] + '</td><td class="pv">' + fmt(v[2][Math.max(0, sf - 1)], v[1]) + '</td><td>' + fmt(v[2][sf], v[1]) + '</td><td><span class="' + (c ? 'k">CHANGED' : 'u">UNCHANGED') + '</span></td></tr>';
-            });
-            $('vb').innerHTML = rows;
-            $('vsel').textContent = 'Step ' + sf;
-            $('vchg').textContent = chg + ' variable' + (chg === 1 ? '' : 's') + ' changed in this transition';
-            $('vcount').textContent = 'showing ' + shown + ' of 79';
+    function setFrame(idx) {
+        cur = Math.max(0, Math.min(frames.length - 1, idx));
+        const f = frames[cur];
+        hb.style.left = `${(cur / frames.length) * 100}%`;
+        hs.textContent = f.step;
+        hf.textContent = `Frame ${cur} / ${frames.length - 1}`;
+        hstate.textContent = `state: ${f.node}`;
+        hbar.setAttribute('aria-valuenow', String(cur));
+        vFrame.textContent = String(cur);
+
+        document.querySelectorAll('.sg .nd').forEach((el) => el.classList.remove('on'));
+        document.getElementById(`n-${f.node}`)?.classList.add('on');
+        document.querySelectorAll('.sg .ed').forEach((el) => el.classList.remove('on'));
+        if (f.edge) document.getElementById(f.edge)?.classList.add('on');
+
+        const tx = 24 + (cur / (frames.length - 1)) * (736 - 24);
+        ph.style.transform = `translateX(${tx - 24}px)`;
+
+        renderVars(cur);
+        renderWave(cur);
+    }
+
+    function setPlaying(next) {
+        playing = next;
+        document.getElementById('hp').textContent = playing ? '❚❚' : '▶︎';
+        clearInterval(timer);
+        if (playing) {
+            timer = setInterval(() => setFrame((cur + 1) % frames.length), 850);
         }
+    }
 
-        function sStop() {
-            splay = false;
-            userStop = true;
-            $('ap').innerHTML = '&#9654;&#xFE0E;'
-        }
+    document.getElementById('h0').addEventListener('click', () => {
+        setPlaying(false);
+        setFrame(0);
+    });
+    document.getElementById('h1').addEventListener('click', () => {
+        setPlaying(false);
+        setFrame(cur - 1);
+    });
+    document.getElementById('hp').addEventListener('click', () => setPlaying(!playing));
+    document.getElementById('h2').addEventListener('click', () => {
+        setPlaying(false);
+        setFrame(cur + 1);
+    });
+    document.getElementById('h3').addEventListener('click', () => {
+        setPlaying(false);
+        setFrame(frames.length - 1);
+    });
 
-        function sPlay() {
-            splay = true;
-            userStop = false;
-            $('ap').innerHTML = '&#10074;&#10074;'
-        }
+    hbar.addEventListener('click', (e) => {
+        const rect = hbar.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
+        setPlaying(false);
+        setFrame(Math.floor(ratio * frames.length));
+    });
 
-        setInterval(function () {
-            if (splay) showS(sf >= 10 ? 0 : sf + 1)
-        }, 1100);
-        $('a0').onclick = function () {
-            sStop();
-            showS(0)
-        };
-        $('a1').onclick = function () {
-            sStop();
-            showS(sf - 1)
-        };
-        $('a2').onclick = function () {
-            sStop();
-            showS(sf + 1)
-        };
-        $('a3').onclick = function () {
-            sStop();
-            showS(10)
-        };
-        $('ap').onclick = function () {
-            splay ? sStop() : sPlay()
-        };
-        $('astep').onclick = function (e) {
-            var r = this.getBoundingClientRect();
-            sStop();
-            showS(Math.floor((e.clientX - r.left) / r.width * 11))
-        };
-        $('ap-run').onclick = function () {
-            showS(0);
-            sPlay()
-        };
-        $('ap-comp').onclick = function () {
-            var b = this;
-            b.textContent = 'Compiled';
-            b.classList.add('ok');
-            setTimeout(function () {
-                b.textContent = 'Compile';
-                b.classList.remove('ok')
-            }, 1400)
-        };
-        $('c1').onchange = $('c2').onchange = function () {
-            showS(sf)
-        };
-        $('tl').addEventListener('click', function (e) {
-            var r = this.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 900,
-                i = Math.round((x - X0) / DX);
-            if (i >= 0 && i <= 10) {
-                sStop();
-                showS(i)
+    onlyChg.addEventListener('change', () => renderVars(cur));
+    showLoc.addEventListener('change', () => renderVars(cur));
+
+    // Timeline ticks
+    const tlTicks = document.getElementById('tl-ticks');
+    frames.forEach((f, i) => {
+        const x = 24 + (i / (frames.length - 1)) * (736 - 24);
+        const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        g.classList.add('cl');
+        g.innerHTML = `<line x1="${x}" y1="42" x2="${x}" y2="70" stroke="#4D5566" stroke-width="2" />
+                           <text x="${x}" y="92" fill="#9A9BA3" font-size="11" text-anchor="middle">t${i}</text>`;
+        g.addEventListener('click', () => {
+            setPlaying(false);
+            setFrame(i);
+        });
+        tlTicks.appendChild(g);
+    });
+
+    // Main tabs
+    const tabMap = {app: 'vw-app', code: 'vw-code', diag: 'vw-diag'};
+    document.querySelectorAll('.tabs button').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', 'false'));
+            btn.setAttribute('aria-selected', 'true');
+            document.querySelectorAll('.vw').forEach((v) => v.classList.remove('on'));
+            document.getElementById(tabMap[btn.dataset.tab])?.classList.add('on');
+        });
+    });
+
+    // Sub-tabs
+    document.querySelectorAll('.it').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('.it').forEach((b) => b.classList.remove('on'));
+            btn.classList.add('on');
+            const isWave = btn.dataset.sub === 'wave';
+            document.getElementById('sub-vars').style.display = isWave ? 'none' : 'block';
+            document.getElementById('sub-wave').style.display = isWave ? 'block' : 'none';
+            if (isWave) renderWave(cur);
+        });
+    });
+
+    // Toolbar actions
+    const simStatus = document.getElementById('sim-status');
+    document.getElementById('sim-step').addEventListener('click', () => {
+        setPlaying(false);
+        setFrame((cur + 1) % frames.length);
+        simStatus.textContent = `Stepped → t${cur}`;
+    });
+    document.getElementById('sim-run').addEventListener('click', () => {
+        simStatus.textContent = 'Compiled (0 errors)';
+        setFrame(0);
+        setPlaying(true);
+    });
+
+    // Reveal on scroll + pipeline progress
+    const rvObserver = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+            if (en.isIntersecting) {
+                en.target.classList.add('in');
+                rvObserver.unobserve(en.target);
             }
         });
-        [0, 1, 2].forEach(function (k) {
-            $('g' + k).addEventListener('click', function () {
-                sStop();
-                showS(+this.dataset.f)
-            })
+    }, {threshold: 0.12});
+    document.querySelectorAll('.rv').forEach((el) => rvObserver.observe(el));
+
+    const pipe = document.getElementById('pipe');
+    const pipeSteps = pipe ? Array.from(pipe.querySelectorAll('.s')) : [];
+
+    function updatePipe() {
+        if (!pipe) return;
+        const rect = pipe.getBoundingClientRect();
+        const vh = window.innerHeight;
+        const p = Math.max(0, Math.min(1, (vh * 0.65 - rect.top) / Math.max(1, rect.height)));
+        pipe.style.setProperty('--p', p.toFixed(3));
+        pipeSteps.forEach((s, idx) => {
+            s.classList.toggle('active', p >= idx / pipeSteps.length);
         });
-        new IntersectionObserver(function (es) {
-            es.forEach(function (e) {
-                if (e.isIntersecting) {
-                    if (!userStop) sPlay()
-                } else if (!userStop) {
-                    splay = false;
-                    $('ap').innerHTML = '&#9654;&#xFE0E;'
-                }
-            })
-        }, {threshold: .35}).observe($('panel-shot'));
-        showS(0);
-        var caps = [
-            ['State graph', 'Distinct control-label valuations become states, and observed transitions become edges. A self-loop shows how many times the system stayed put. Click a state to jump to its first frame.'],
-            ['Variable timeline', 'Every variable across every frame. The orange playhead follows the selected frame, and you can click the chart to move it.'],
-            ['Variables, frame by frame', 'Previous and current values with a changed or unchanged status, so the cause of a transition is easy to spot. Filters keep large systems manageable.']];
-        var tabs = document.querySelectorAll('.tabs button'), its = document.querySelectorAll('.it'), cap = $('cap');
+    }
 
-        function pick(i) {
-            view = i;
-            tabs.forEach(function (t, j) {
-                t.setAttribute('aria-selected', j === i)
-            });
-            its.forEach(function (t, j) {
-                t.classList.toggle('on', j === i)
-            });
-            [0, 1, 2].forEach(function (j) {
-                $('v' + j).classList.toggle('on', j === i)
-            });
-            $('panel-shot').setAttribute('aria-labelledby', 'tab-' + i);
-            cap.innerHTML = '<div><h3>' + caps[i][0] + '</h3><p>' + caps[i][1] + '</p></div><div><p>Set the number of steps in the toolbar, then press Run. Frame controls and the step bar stay in view across all three views.</p></div>';
-        }
+    window.addEventListener('scroll', updatePipe, {passive: true});
 
-        tabs.forEach(function (t, i) {
-            t.onclick = function () {
-                pick(i)
-            }
-        });
-        its.forEach(function (t, i) {
-            t.onclick = function () {
-                pick(i)
-            }
-        });
-        pick(0);
-        /* reveal + counters */
-        var io = new IntersectionObserver(function (es) {
-            es.forEach(function (e) {
-                if (!e.isIntersecting) return;
-                e.target.classList.add('in');
-                io.unobserve(e.target);
-                e.target.querySelectorAll('[data-n]').forEach(function (el) {
-                    var n = +el.dataset.n, s = null;
-                    (function st(t) {
-                        s = t;
-                        var p = Math.min((t - s) / 1200, 1);
-                        el.textContent = Math.round(n * (1 - Math.pow(1 - p, 3)));
-                        if (p < 1) requestAnimationFrame(st)
-                    })(performance.now());
-                });
-            })
-        }, {threshold: .15});
-        document.querySelectorAll('.rv').forEach(function (el) {
-            io.observe(el)
-        });
-        /* pipeline fill */
-        var pipe = $('pipe'), steps = pipe.querySelectorAll('.s');
-
-        function pf() {
-            var r = pipe.getBoundingClientRect(), h = window.innerHeight, p = (h * .6 - r.top) / r.height;
-            p = Math.max(0, Math.min(1, p));
-            pipe.style.setProperty('--p', p);
-            steps.forEach(function (s) {
-                s.classList.toggle('hit', s.getBoundingClientRect().top < h * .6)
-            });
-        }
-
-        addEventListener('scroll', pf, {passive: true});
-        addEventListener('resize', pf);
-        pf();
-    })();
-</script>
-
-<script>
-    (() => {
-        const canvasIds = ["brand-icon", "footer-brand-icon"];
-        const canvases = canvasIds
-            .map((id) => document.getElementById(id))
-            .filter(Boolean);
-
-        // Also pick up any extra [data-brand-icon] canvases not already listed
-        document.querySelectorAll("[data-brand-icon]").forEach((el) => {
-            if (!canvases.includes(el)) canvases.push(el);
-        });
-
-        if (canvases.length === 0) return;
-
-        const favicon = document.getElementById("favicon");
-        const logicalSize = 28;
-
-        // Theme: "obsidian" (dark) or "paper" (light)
-        const theme = "obsidian";
-        const pal = theme === "obsidian"
-            ? {
-                bgTop: "#201d1b",
-                bgBot: "#131211",
-                rim: "rgba(255,255,255,0.14)",
-                ink: "#ece8e0",
-                amber: "#e58c47",
-                sheen: "rgba(255,245,224,0.35)"
-            }
-            : {
-                bgTop: "#f7f2e9",
-                bgBot: "#e7dfd2",
-                rim: "rgba(37,32,29,0.22)",
-                ink: "#25201d",
-                amber: "#d17333",
-                sheen: "rgba(255,247,230,0.45)"
-            };
-
-        function roundedRectPath(ctx, x, y, w, h, r) {
-            ctx.beginPath();
-            ctx.roundRect(x, y, w, h, r);
-            ctx.closePath();
-        }
-
-        function lemniscatePoints(which, samples, halfSpan, yScale, cx, cy) {
-            const pts = [];
-            const start = Math.PI * which;
-            for (let i = 0; i <= samples; i++) {
-                const t = start + (Math.PI * i) / samples;
-                const s = Math.sin(t);
-                const c = Math.cos(t);
-                const denom = 1 + s * s;
-                pts.push({
-                    x: cx + (halfSpan * c) / denom,
-                    y: cy + yScale * (halfSpan * s * c) / denom
-                });
-            }
-            return pts;
-        }
-
-        function drawStrand(ctx, pts, strokeStyle, lineWidth) {
-            ctx.save();
-            ctx.strokeStyle = strokeStyle;
-            ctx.lineWidth = lineWidth;
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            ctx.beginPath();
-            pts.forEach((p, idx) => (idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
-            ctx.stroke();
-            ctx.restore();
-        }
-
-        const pad = 1.5;
-        const badgeSize = logicalSize - pad * 2;
-        const radius = badgeSize * 0.28;
-        const cx = logicalSize * 0.5;
-        const cy = logicalSize * 0.5;
-        const halfSpan = logicalSize * 0.31;
-        const yScale = 1.25;
-        const width = logicalSize * 0.11;
-
-        const strandA = lemniscatePoints(0, 128, halfSpan, yScale, cx, cy);
-        const strandB = lemniscatePoints(1, 128, halfSpan, yScale, cx, cy);
-
-        const targets = canvases.map((canvas) => {
-            const ctx = canvas.getContext("2d");
-            let lastDpr = -1;
-
-            function syncResolution() {
-                const dpr = Math.min(window.devicePixelRatio || 1, 2);
-                if (dpr === lastDpr) return;
-                lastDpr = dpr;
-                canvas.width = Math.round(logicalSize * dpr);
-                canvas.height = Math.round(logicalSize * dpr);
-                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-            }
-
-            return {canvas, ctx, syncResolution};
-        });
-
-        function renderToTarget({ctx, syncResolution}, phase = 0.26) {
-            if (!ctx) return;
-            syncResolution();
-
-            const s = logicalSize;
-            ctx.clearRect(0, 0, s, s);
-
-            // 1. Badge clip & background
-            roundedRectPath(ctx, pad, pad, badgeSize, badgeSize, radius);
-            ctx.save();
-            ctx.clip();
-
-            const grad = ctx.createLinearGradient(0, pad, 0, s - pad);
-            grad.addColorStop(0, pal.bgTop);
-            grad.addColorStop(1, pal.bgBot);
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, s, s);
-
-            // 2. Subtle shadow
-            ctx.save();
-            ctx.translate(0.5, 1.0);
-            drawStrand(ctx, strandA, "rgba(0,0,0,0.35)", width);
-            drawStrand(ctx, strandB, "rgba(0,0,0,0.35)", width);
-            ctx.restore();
-
-            // 3. Strand A (under)
-            drawStrand(ctx, strandA, pal.ink, width);
-
-            // 4. Gap around crossing + Strand B (over)
-            drawStrand(ctx, strandB, pal.bgBot, width + 3.2);
-            drawStrand(ctx, strandB, pal.amber, width);
-
-            // 5. Diagonal sheen sweep (identical phase across all canvases)
-            const sweepT = Math.min(1, Math.max(0, phase / 0.45));
-            const offset = (sweepT * 2 - 0.5) * s;
-            const sheenGrad = ctx.createLinearGradient(offset - 8, 0, offset + 8, s);
-            sheenGrad.addColorStop(0, "transparent");
-            sheenGrad.addColorStop(0.5, pal.sheen);
-            sheenGrad.addColorStop(1, "transparent");
-            ctx.fillStyle = sheenGrad;
-            ctx.fillRect(0, 0, s, s);
-
-            ctx.restore();
-
-            // 6. Subtle inner rim
-            roundedRectPath(ctx, pad + 0.5, pad + 0.5, badgeSize - 1, badgeSize - 1, Math.max(0, radius - 0.5));
-            ctx.strokeStyle = pal.rim;
-            ctx.lineWidth = 1;
-            ctx.stroke();
-        }
-
-        function syncFavicon() {
-            if (!favicon || !targets[0]) return;
-            try {
-                favicon.type = "image/png";
-                favicon.href = targets[0].canvas.toDataURL("image/png");
-            } catch {
-                // Keep static SVG fallback if PNG export is unavailable
-            }
-        }
-
-        function renderAll(phase = 0.26, updateFavicon = false) {
-            for (const target of targets) {
-                renderToTarget(target, phase);
-            }
-            if (updateFavicon) syncFavicon();
-        }
-
-        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        if (reducedMotion) {
-            renderAll(0.26, true);
-        } else {
-            const start = performance.now();
-            const periodMs = 6000;
-            let lastPhase = -1;
-            let lastFaviconStep = -1;
-
-            function loop(now) {
-                if (!document.hidden) {
-                    const phase = ((now - start) % periodMs) / periodMs;
-                    const quantized = Math.round(phase * 180) / 180;
-                    // Throttle favicon PNG encoding to ~6fps while keeping canvases at ~30fps
-                    const faviconStep = Math.round(phase * 36) / 36;
-                    if (quantized !== lastPhase) {
-                        lastPhase = quantized;
-                        const shouldSyncFavicon = faviconStep !== lastFaviconStep;
-                        if (shouldSyncFavicon) lastFaviconStep = faviconStep;
-                        renderAll(quantized, shouldSyncFavicon);
-                    }
-                }
-                requestAnimationFrame(loop);
-            }
-
-            renderAll(0.26, true);
-            requestAnimationFrame(loop);
-        }
-    })();
+    setFrame(0);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        setPlaying(true);
+    } else {
+        setPlaying(false);
+    }
+    updatePipe();
 </script>
 </body>
 
