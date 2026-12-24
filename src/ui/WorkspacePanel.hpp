@@ -588,32 +588,121 @@ private:
     // DEBUG
     // ----------------------------------------------------
 
+    // ----------------------------------------------------
+    // DEBUG (QUARTZ VALIDATION)
+    // ----------------------------------------------------
+
     static void renderDebug(AppState &state) {
-        renderSectionHeader(debugIcon(), "RUN AND DEBUG");
+        renderSectionHeader(debugIcon(), "QUARTZ VALIDATION");
         ImGui::Separator();
         ImGui::Spacing();
 
-        ImGui::TextUnformatted("Kiesel Native Simulator");
-        ImGui::Spacing();
-
-        if (state.hasSimulation()) {
-            const auto &result = *state.simulation;
-
-            ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f), "Simulation ready");
-            ImGui::Text("Steps / frames: %zu", result.trace.size());
-            ImGui::Text("Variables: %zu", result.variables.size());
-            ImGui::Spacing();
-
-            if (ImGui::Button("Open Simulation Debugger", ImVec2(-1.0f, 28.0f))) {
-                state.showBottomPanel = true;
-                state.activeBottomTab = AppState::BottomPanelTab::Simulation;
-            }
-        } else {
-            ImGui::TextDisabled("No active simulation trace.");
+        if (!state.validationExecuted) {
+            ImGui::TextDisabled("No validation run yet.");
             ImGui::Spacing();
             ImGui::TextWrapped(
-                "Run a Quartz simulation from the toolbar or press F5 to inspect execution state.");
+                "Open a .qrz file and click Debug in the toolbar "
+                "to validate its syntax and semantics.");
+            return;
         }
+
+        // File name
+        ImGui::TextDisabled("%s", state.validatedFile.filename().string().c_str());
+        ImGui::Spacing();
+
+        // Status badge + Copy button on the same row
+        const ImVec4 statusCol = state.validationSuccessful
+                                     ? ImVec4(0.35f, 0.90f, 0.45f, 1.0f)
+                                     : ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
+        const char *statusLabel = state.validationSuccessful
+                                      ? "Validation passed"
+                                      : "Validation failed";
+
+        ImGui::TextColored(statusCol, "%s", statusLabel);
+
+        static double copiedUntil = 0.0;
+        const bool showCopied = ImGui::GetTime() < copiedUntil;
+        const char *copyLabel = showCopied ? "Copied" : "Copy";
+        const float copyBtnW = ImGui::CalcTextSize(copyLabel).x + 18.0f;
+
+        ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 8.0f,
+                                 ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - copyBtnW));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(9.0f, 3.0f));
+        if (ImGui::Button(copyLabel)) {
+            ImGui::SetClipboardText(state.validationOutput.c_str());
+            copiedUntil = ImGui::GetTime() + 1.2;
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Copy full validator output");
+        ImGui::PopStyleVar(2);
+
+        ImGui::Spacing();
+
+        // Validation checks
+        for (const auto &check: state.validationChecks) {
+            if (check.passed) {
+                ImGui::TextColored(ImVec4(0.35f, 0.90f, 0.45f, 1.0f),
+                                   "[PASS] %s",
+                                   check.name.c_str());
+            } else {
+                ImGui::TextColored(ImVec4(0.95f, 0.35f, 0.35f, 1.0f),
+                                   "[FAIL] %s",
+                                   check.name.c_str());
+            }
+        }
+
+        // Structured diagnostics (if populated)
+        if (!state.validationDiagnostics.empty()) {
+            ImGui::Spacing();
+            for (const auto &diag: state.validationDiagnostics) {
+                ImVec4 diagCol = ImVec4(0.95f, 0.35f, 0.35f, 1.0f);
+                const char *tag = "ERR";
+                if (diag.severity == ValidationDiagnostic::Severity::Warning) {
+                    diagCol = ImVec4(0.95f, 0.75f, 0.30f, 1.0f);
+                    tag = "WARN";
+                } else if (diag.severity == ValidationDiagnostic::Severity::Info) {
+                    diagCol = ImVec4(0.55f, 0.75f, 0.95f, 1.0f);
+                    tag = "INFO";
+                }
+
+                ImGui::TextColored(diagCol, "[%s] %d:%d", tag, diag.line, diag.column);
+                ImGui::SameLine();
+                ImGui::TextWrapped("%s", diag.message.c_str());
+            }
+        }
+
+        ImGui::Spacing();
+        ImGui::TextDisabled("Output (select text to copy):");
+
+        // Keep a persistent mutable buffer so ImGui preserves text selection across frames
+        static std::string outputBuffer;
+        static std::string lastSynced;
+        if (lastSynced != state.validationOutput) {
+            outputBuffer = state.validationOutput.empty()
+                               ? std::string("(no output)")
+                               : state.validationOutput;
+            lastSynced = state.validationOutput;
+        }
+
+        const float remainingHeight = std::max(120.0f, ImGui::GetContentRegionAvail().y);
+
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.08f, 0.09f, 0.11f, 0.95f));
+        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.10f));
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 6.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, 8.0f));
+
+        ImGui::InputTextMultiline(
+            "##QuartzValidationOutput",
+            outputBuffer.data(),
+            outputBuffer.size() + 1,
+            ImVec2(-1.0f, remainingHeight),
+            ImGuiInputTextFlags_ReadOnly
+        );
+
+        ImGui::PopStyleVar(3);
+        ImGui::PopStyleColor(2);
     }
 
 public:

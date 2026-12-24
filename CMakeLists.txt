@@ -44,6 +44,43 @@ add_executable(KieselIDE
         src/ui/AIFSVisualizerPanel.hpp
 )
 
+# ----------------------------------------------------
+# Quartz Validator (minimal standalone compiler subset)
+# ----------------------------------------------------
+
+set(KIESEL_VALIDATOR_ROOT
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/KieselValidator
+)
+
+add_executable(KieselValidator
+        ${KIESEL_VALIDATOR_ROOT}/tools/KieselValidator.cpp
+
+        ${KIESEL_VALIDATOR_ROOT}/src/core/CompilationContext.cpp
+        ${KIESEL_VALIDATOR_ROOT}/src/core/SourceManager.cpp
+
+        ${KIESEL_VALIDATOR_ROOT}/src/diagnostics/DiagnosticEngine.cpp
+
+        ${KIESEL_VALIDATOR_ROOT}/src/quartz/TokenKind.cpp
+        ${KIESEL_VALIDATOR_ROOT}/src/quartz/QuartzLexer.cpp
+        ${KIESEL_VALIDATOR_ROOT}/src/quartz/Parser.cpp
+        ${KIESEL_VALIDATOR_ROOT}/src/quartz/SemanticAnalyzer.cpp
+        ${KIESEL_VALIDATOR_ROOT}/src/quartz/SymbolTable.cpp
+        ${KIESEL_VALIDATOR_ROOT}/src/quartz/MacrostepAssignmentAnalyzer.cpp
+)
+
+target_include_directories(KieselValidator PRIVATE
+        ${KIESEL_VALIDATOR_ROOT}/include
+)
+
+target_compile_features(KieselValidator PRIVATE cxx_std_17)
+
+# Ensure the validator is built whenever the IDE is built.
+add_dependencies(KieselIDE KieselValidator)
+
+target_compile_definitions(KieselIDE PRIVATE
+        KIESEL_VALIDATOR_EXECUTABLE="$<TARGET_FILE:KieselValidator>"
+)
+
 # Copy application assets beside the executable
 add_custom_command(TARGET KieselIDE POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory

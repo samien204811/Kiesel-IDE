@@ -9,6 +9,25 @@
 #include <string>
 #include <vector>
 
+struct ValidationDiagnostic {
+    enum class Severity {
+        Error,
+        Warning,
+        Info
+    };
+
+    Severity severity = Severity::Error;
+    std::string file;
+    int line = 0;
+    int column = 0;
+    std::string message;
+};
+
+struct ValidationCheck {
+    std::string name;
+    bool passed = false;
+};
+
 struct AppState {
     using Path = std::filesystem::path;
 
@@ -29,6 +48,21 @@ struct AppState {
     int simSteps = 10;
 
     kiesel::AverestToolchain toolchain;
+    kiesel::KieselValidatorTool validator;
+
+    // ========================================================
+    // QUARTZ VALIDATION
+    // ========================================================
+
+    bool validationExecuted = false;
+    bool validationSuccessful = false;
+
+    Path validatedFile;
+
+    std::vector<ValidationCheck> validationChecks;
+    std::vector<ValidationDiagnostic> validationDiagnostics;
+
+    std::string validationOutput;
 
     // ========================================================
     // SIMULATION DEBUGGER

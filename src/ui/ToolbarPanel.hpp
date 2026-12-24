@@ -3,51 +3,46 @@
 #include "AppState.hpp"
 #include "CodeFormatter.hpp"
 #include "FileManager.hpp"
+#include "GraphStyle.hpp"
 #include "SimulationController.hpp"
 #include "TextEditor.h"
 #include "imgui.h"
 
 #include <algorithm>
-#include <string>
+#include <cctype>
 #include <cerrno>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <spawn.h>
+#include <string>
 #include <sys/wait.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
-#include "GraphStyle.hpp"
 #endif
 
 class ToolbarPanel {
 public:
-    // ----------------------------------------------------
-    // SAVE
-    // ----------------------------------------------------
-
     static void requestSave() { saveRequestedFlag() = true; }
 
-    static void saveFile(AppState &state, TextEditor &editor) {
+    static bool saveFile(AppState &state, TextEditor &editor) {
         if (state.currentFile.empty()) {
             state.appendLog("[Error] No file selected.\n");
-            return;
+            return false;
         }
 
         const std::string contents = CodeFormatter::format(editor.GetText(), state.currentFile);
 
         const bool ok = FileManager::writeFile(state.currentFile, contents);
-
         if (!ok) {
             state.appendLog("[Error] Failed to save file.\n");
-            return;
+            return false;
         }
 
-        // Refresh editor with formatted contents
         editor.SetText(contents);
-
         state.workspaceFiles = FileManager::listFiles(state.workDir);
-
         state.appendLog("[Saved] " + state.currentFile.filename().string() + " (formatted)\n");
+        return true;
     }
 
     static void render(AppState &state, TextEditor &editor) {
@@ -56,7 +51,6 @@ public:
         const bool isQuartz = (ext == ".qrz");
         const bool isAifs = (ext == ".aifs");
 
-        // Toolbar surface: a hair off the window background so it reads as its own band
         ImGui::PushStyleColor(ImGuiCol_ChildBg,
                               tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.028f));
         ImGui::BeginChild("KieselToolbar",
@@ -65,15 +59,11 @@ public:
                           ImGuiWindowFlags_NoScrollbar);
         ImGui::PopStyleColor();
 
-        // Vertically centre every control inside the band
         ImGui::SetCursorPos(ImVec2(kPadX, (kToolbarHeight - kControlHeight) * 0.5f));
         const float rowY = ImGui::GetCursorPosY();
         const float textY = rowY + (kControlHeight - ImGui::GetTextLineHeight()) * 0.5f;
 
-        // ------------------------------------------------
         // LEFT: WORKSPACE CONTROLS
-        // ------------------------------------------------
-
         iconButton("Explorer", "\xef\x81\xbc", state.showSidebar, "Toggle Explorer", [&]() {
             state.showSidebar = !state.showSidebar;
         });
@@ -85,13 +75,9 @@ public:
         });
 
         ImGui::SameLine(0.0f, kItemGap);
-
         separator();
 
-        // ------------------------------------------------
         // FILE OPERATIONS
-        // ------------------------------------------------
-
         static double saveFlashUntil = 0.0;
 
         if (saveRequestedFlag()) {
@@ -116,16 +102,12 @@ public:
                 }
             },
             !hasFile);
-        ImGui::SameLine(0.0f, kItemGap);
 
+        ImGui::SameLine(0.0f, kItemGap);
         separator();
 
-        // ------------------------------------------------
         // QUARTZ TOOLCHAIN
-        // ------------------------------------------------
-
         if (isQuartz) {
-            // Secondary action: quiet tinted button with a soft outline
             actionButton("Compile",
                          "\xef\x9e\x96",
                          ImVec4(0.38f, 0.52f, 0.72f, 0.14f),
@@ -135,13 +117,21 @@ public:
 
             ImGui::SameLine(0.0f, kItemGap);
 
+            actionButton("Debug",
+                         "\xef\x81\x9b",
+                         ImVec4(0.48f, 0.38f, 0.68f, 0.14f),
+                         ImVec4(0.48f, 0.38f, 0.68f, 0.28f),
+                         "Validate Quartz syntax and semantics",
+                         [&]() { debugValidate(state, editor); });
+
+            ImGui::SameLine(0.0f, kItemGap);
+
             const float padY = std::max(0.0f, (kControlHeight - ImGui::GetTextLineHeight()) * 0.5f);
             constexpr ImVec4 fieldBg(1.0f, 1.0f, 1.0f, 0.04f);
             constexpr ImVec4 fieldHover(1.0f, 1.0f, 1.0f, 0.07f);
             constexpr ImVec4 fieldActive(1.0f, 1.0f, 1.0f, 0.10f);
             constexpr ImVec4 fieldBorder(1.0f, 1.0f, 1.0f, 0.10f);
 
-            // Decrement steps
             ImGui::PushID("StepsMinus");
             ImGui::PushStyleColor(ImGuiCol_Button, fieldBg);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, fieldHover);
@@ -163,7 +153,6 @@ public:
 
             ImGui::SameLine(0.0f, 3.0f);
 
-            // Numeric step count field
             ImGui::SetNextItemWidth(68.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, padY));
             ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, kRounding);
@@ -186,7 +175,6 @@ public:
 
             ImGui::SameLine(0.0f, 3.0f);
 
-            // Increment steps
             ImGui::PushID("StepsPlus");
             ImGui::PushStyleColor(ImGuiCol_Button, fieldBg);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, fieldHover);
@@ -208,7 +196,6 @@ public:
 
             ImGui::SameLine(0.0f, kItemGap);
 
-            // Primary action: solid, muted sage green
             actionButton("Run",
                          "\xef\x81\x8b",
                          ImVec4(0.18f, 0.44f, 0.32f, 1.0f),
@@ -232,6 +219,7 @@ public:
                 ImGui::EndPopup();
             }
         } else if (isAifs) {
+            ImGui::SameLine(0.0f, kItemGap);
             actionButton("Run",
                          "\xef\x81\x8b",
                          ImVec4(0.18f, 0.44f, 0.32f, 1.0f),
@@ -246,10 +234,7 @@ public:
                                     : "Open a Quartz file to begin");
         }
 
-        // ------------------------------------------------
         // RIGHT: ACTIVE FILE
-        // ------------------------------------------------
-
         const std::string fileLabel = hasFile
                                           ? state.currentFile.filename().string()
                                           : std::string("No active file");
@@ -277,7 +262,6 @@ public:
         }
 
         ImGui::EndChild();
-
         ImGui::Separator();
     }
 
@@ -287,17 +271,12 @@ private:
         return requested;
     }
 
-    // ----------------------------------------------------
-    // LAYOUT + STYLE CONSTANTS
-    // ----------------------------------------------------
-
     static constexpr float kToolbarHeight = 48.0f;
     static constexpr float kControlHeight = 32.0f;
     static constexpr float kPadX = 10.0f;
     static constexpr float kItemGap = 6.0f;
     static constexpr float kRounding = 6.0f;
 
-    // One restrained accent, used only for "this panel is on" markers
     static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
 
     static ImVec4 withAlpha(ImVec4 c, float a) {
@@ -305,7 +284,6 @@ private:
         return c;
     }
 
-    // Push a colour toward white on dark themes and toward black on light ones
     static ImVec4 tint(const ImVec4 &c, float amount) {
         const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
         const float target = luma < 0.5f ? 1.0f : 0.0f;
@@ -316,10 +294,6 @@ private:
             c.w
         };
     }
-
-    // ----------------------------------------------------
-    // ICON BUTTON
-    // ----------------------------------------------------
 
     template<typename Callback>
     static void iconButton(const char *id,
@@ -338,7 +312,6 @@ private:
 
         const ImVec4 text = ImGui::GetStyleColorVec4(ImGuiCol_Text);
 
-        // Active panels get a faint fill; everything else is invisible until hovered
         ImGui::PushStyleColor(ImGuiCol_Button,
                               active
                                   ? ImVec4(1.0f, 1.0f, 1.0f, 0.09f)
@@ -357,7 +330,6 @@ private:
         if (ImGui::Button(icon, size))
             callback();
 
-        // Small accent bar under a toggled-on button
         if (active) {
             const ImVec2 min = ImGui::GetItemRectMin();
             const ImVec2 max = ImGui::GetItemRectMax();
@@ -378,10 +350,6 @@ private:
         ImGui::PopStyleColor(4);
         ImGui::PopID();
     }
-
-    // ----------------------------------------------------
-    // COLOURED ACTION BUTTON
-    // ----------------------------------------------------
 
     template<typename Callback>
     static void actionButton(const char *label,
@@ -417,13 +385,8 @@ private:
 
         ImGui::PopStyleVar(3);
         ImGui::PopStyleColor(4);
-
         ImGui::PopID();
     }
-
-    // ----------------------------------------------------
-    // TOOLBAR SEPARATOR
-    // ----------------------------------------------------
 
     static void separator() {
         ImDrawList *drawList = ImGui::GetWindowDrawList();
@@ -431,7 +394,7 @@ private:
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         constexpr float height = kControlHeight;
 
-        const float x = std::floor(pos.x + 5.0f) + 0.5f; // pixel-aligned hairline
+        const float x = std::floor(pos.x + 5.0f) + 0.5f;
         const float y1 = pos.y + 7.0f;
         const float y2 = pos.y + height - 7.0f;
 
@@ -445,10 +408,41 @@ private:
         ImGui::SameLine(0.0f, kItemGap);
     }
 
+    static void debugValidate(AppState &state, TextEditor &editor) {
+        if (state.currentFile.empty() || state.currentFile.extension() != ".qrz")
+            return;
 
-    // ----------------------------------------------------
-    // COMPILE
-    // ----------------------------------------------------
+        if (!saveFile(state, editor))
+            return;
+
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path sourceFile = fs::absolute(state.currentFile, ec);
+
+        if (ec) {
+            state.validationExecuted = true;
+            state.validationSuccessful = false;
+            state.validatedFile = state.currentFile;
+            state.validationOutput = "Unable to resolve source file path: " + ec.message();
+        } else {
+            const fs::path sourceDirectory = sourceFile.parent_path();
+            const auto result = state.validator.validate(sourceFile, sourceDirectory);
+
+            state.validationExecuted = true;
+            state.validationSuccessful = result.success();
+            state.validatedFile = sourceFile;
+            state.validationOutput = result.output;
+
+            state.validationChecks.clear();
+            state.validationChecks.push_back({
+                "Quartz validation pipeline",
+                result.success()
+            });
+        }
+
+        state.showSidebar = true;
+        state.activeSidebar = AppState::SidebarView::Debug;
+    }
 
     static void compile(AppState &state, TextEditor &editor) {
         saveFile(state, editor);
@@ -461,82 +455,6 @@ private:
         state.workspaceFiles = FileManager::listFiles(state.workDir);
     }
 
-    // ----------------------------------------------------
-    // EXPORT CFG
-    // ----------------------------------------------------
-
-    static void exportCFG(AppState &state, TextEditor &editor) {
-        saveFile(state, editor);
-
-        namespace fs = std::filesystem;
-        std::error_code ec;
-
-        if (state.currentFile.empty()) {
-            state.appendLog("[CFG PNG] No active file.\n");
-            return;
-        }
-
-        const fs::path stem = state.currentFile.stem();
-        const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
-        const fs::path dotPath = outDir / (stem.string() + "_cfg.dot");
-        const fs::path pngPath = outDir / (stem.string() + "_cfg.png");
-
-        auto escapeDotLabel = [](const std::string &raw) {
-            std::string out;
-            out.reserve(raw.size());
-            for (char c: raw) {
-                switch (c) {
-                    case '\\': out += "\\\\";
-                        break;
-                    case '"': out += "\\\"";
-                        break;
-                    case '\n': out += "\\n";
-                        break;
-                    default: out.push_back(c);
-                        break;
-                }
-            }
-            return out;
-        };
-
-        auto sanitizeGraphId = [](const std::string &raw) {
-            std::string out;
-            out.reserve(raw.size());
-            for (unsigned char c: raw) {
-                if (std::isalnum(c) || c == '_')
-                    out.push_back(static_cast<char>(c));
-                else
-                    out.push_back('_');
-            }
-            if (out.empty() || std::isdigit(static_cast<unsigned char>(out.front())))
-                out.insert(out.begin(), 'g');
-            return out;
-        };
-
-        const std::string dot = graphstyle::build(
-            stem.string() + "  ·  Execution Flow",
-            state.hasSimulation() ? &state.simulation->trace : nullptr,
-            "BB");
-
-        if (!FileManager::writeFile(dotPath, dot)) {
-            state.appendLog("[CFG PNG] Failed to write " + dotPath.string() + "\n");
-            return;
-        }
-
-        std::string dotLog;
-        if (renderDotToPng(dotPath, pngPath, dotLog)) {
-            state.appendLog("[CFG PNG] Saved " + pngPath.string() + "\n");
-        } else {
-            state.appendLog("[CFG PNG] dot failed: " + dotLog + "\n");
-        }
-
-        state.workspaceFiles = FileManager::listFiles(state.workDir);
-    }
-
-    // ----------------------------------------------------
-    // EXPORT DPN -> PNG
-    // ----------------------------------------------------
-
     static std::string findDotBinary() {
         namespace fs = std::filesystem;
         std::error_code ec;
@@ -546,20 +464,6 @@ private:
         }
         return "dot";
     }
-
-    static std::string shellQuotePosix(const std::filesystem::path &p) {
-        const std::string s = p.string();
-        std::string out = "'";
-        for (char c: s) {
-            if (c == '\'')
-                out += "'\\''";
-            else
-                out.push_back(c);
-        }
-        out.push_back('\'');
-        return out;
-    }
-
 
     static bool renderDotToPng(const std::filesystem::path &dotPath,
                                const std::filesystem::path &pngPath,
@@ -619,12 +523,44 @@ private:
         return ok;
     }
 
+    static void exportCFG(AppState &state, TextEditor &editor) {
+        saveFile(state, editor);
+
+        namespace fs = std::filesystem;
+        if (state.currentFile.empty()) {
+            state.appendLog("[CFG PNG] No active file.\n");
+            return;
+        }
+
+        const fs::path stem = state.currentFile.stem();
+        const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
+        const fs::path dotPath = outDir / (stem.string() + "_cfg.dot");
+        const fs::path pngPath = outDir / (stem.string() + "_cfg.png");
+
+        const std::string dot = graphstyle::build(
+            stem.string() + "  ·  Execution Flow",
+            state.hasSimulation() ? &state.simulation->trace : nullptr,
+            "BB");
+
+        if (!FileManager::writeFile(dotPath, dot)) {
+            state.appendLog("[CFG PNG] Failed to write " + dotPath.string() + "\n");
+            return;
+        }
+
+        std::string dotLog;
+        if (renderDotToPng(dotPath, pngPath, dotLog)) {
+            state.appendLog("[CFG PNG] Saved " + pngPath.string() + "\n");
+        } else {
+            state.appendLog("[CFG PNG] dot failed: " + dotLog + "\n");
+        }
+
+        state.workspaceFiles = FileManager::listFiles(state.workDir);
+    }
+
     static void exportDPN(AppState &state, TextEditor &editor) {
         saveFile(state, editor);
 
         namespace fs = std::filesystem;
-        std::error_code ec;
-
         if (state.currentFile.empty()) {
             state.appendLog("[DPN PNG] No active file.\n");
             return;
@@ -634,38 +570,6 @@ private:
         const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
         const fs::path dotPath = outDir / (stem.string() + "_dpn.dot");
         const fs::path pngPath = outDir / (stem.string() + "_dpn.png");
-
-        auto escapeDotLabel = [](const std::string &raw) {
-            std::string out;
-            out.reserve(raw.size());
-            for (char c: raw) {
-                switch (c) {
-                    case '\\': out += "\\\\";
-                        break;
-                    case '"': out += "\\\"";
-                        break;
-                    case '\n': out += "\\n";
-                        break;
-                    default: out.push_back(c);
-                        break;
-                }
-            }
-            return out;
-        };
-
-        auto sanitizeGraphId = [](const std::string &raw) {
-            std::string out;
-            out.reserve(raw.size());
-            for (unsigned char c: raw) {
-                if (std::isalnum(c) || c == '_')
-                    out.push_back(static_cast<char>(c));
-                else
-                    out.push_back('_');
-            }
-            if (out.empty() || std::isdigit(static_cast<unsigned char>(out.front())))
-                out.insert(out.begin(), 'g');
-            return out;
-        };
 
         const std::string dot = graphstyle::build(
             stem.string() + "  ·  DPN Trace",
