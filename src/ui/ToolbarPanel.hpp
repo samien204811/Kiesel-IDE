@@ -46,223 +46,124 @@ public:
     }
 
     static void render(AppState &state, TextEditor &editor) {
-        const bool hasFile = !state.currentFile.empty();
-        const std::string ext = hasFile ? state.currentFile.extension().string() : std::string();
-        const bool isQuartz = (ext == ".qrz");
-        const bool isAifs = (ext == ".aifs");
+        // Recompute file strings only when the file changes, not every frame
+        static std::filesystem::path cached;
+        static std::string name, ext;
+        if (cached.native() != state.currentFile.native()) {
+            cached = state.currentFile;
+            name = cached.filename().string();
+            ext = cached.extension().string();
+        }
+        const bool hasFile = !cached.empty();
+        const bool isQuartz = ext == ".qrz", isAifs = ext == ".aifs";
 
-        ImGui::PushStyleColor(ImGuiCol_ChildBg,
-                              tint(ImGui::GetStyleColorVec4(ImGuiCol_WindowBg), 0.028f));
-        ImGui::BeginChild("KieselToolbar",
-                          ImVec2(0.0f, kToolbarHeight),
-                          false,
-                          ImGuiWindowFlags_NoScrollbar);
-        ImGui::PopStyleColor();
-
-        ImGui::SetCursorPos(ImVec2(kPadX, (kToolbarHeight - kControlHeight) * 0.5f));
-        const float rowY = ImGui::GetCursorPosY();
-        const float textY = rowY + (kControlHeight - ImGui::GetTextLineHeight()) * 0.5f;
-
-        // LEFT: WORKSPACE CONTROLS
-        iconButton("Explorer", "\xef\x81\xbc", state.showSidebar, "Toggle Explorer", [&]() {
-            state.showSidebar = !state.showSidebar;
-        });
-
-        ImGui::SameLine(0.0f, kItemGap);
-
-        iconButton("Panel", "\xef\x80\x8a", state.showBottomPanel, "Toggle Bottom Panel", [&]() {
-            state.showBottomPanel = !state.showBottomPanel;
-        });
-
-        ImGui::SameLine(0.0f, kItemGap);
-        separator();
-
-        // FILE OPERATIONS
-        static double saveFlashUntil = 0.0;
-
+        static double flashUntil = 0.0;
+        const auto save = [&]() {
+            if (hasFile && saveFile(state, editor)) flashUntil = ImGui::GetTime() + 0.6;
+        };
         if (saveRequestedFlag()) {
             saveRequestedFlag() = false;
-            if (hasFile) {
-                saveFile(state, editor);
-                saveFlashUntil = ImGui::GetTime() + 0.14;
-            }
+            save();
         }
 
-        const bool saveVisualActive = ImGui::GetTime() < saveFlashUntil;
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, toolbarBg());
+        ImGui::BeginChild("KieselToolbar", ImVec2(0.0f, kBarHeight), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::PopStyleColor();
 
-        iconButton(
-            "Save",
-            "\xef\x83\x87",
-            saveVisualActive,
-            hasFile ? "Save File (⌘S)" : "No Active File",
-            [&]() {
-                if (hasFile) {
-                    saveFile(state, editor);
-                    saveFlashUntil = ImGui::GetTime() + 0.14;
-                }
-            },
-            !hasFile);
+        // One style push for the whole bar
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
+                            ImVec2(12.0f, (kHeight - ImGui::GetFontSize()) * 0.5f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 4.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, alpha(accent(), 0.24f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, alpha(accent(), 0.38f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
 
-        ImGui::SameLine(0.0f, kItemGap);
-        separator();
+        // Channel 0 holds group backgrounds, channel 1 the controls
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        dl->ChannelsSplit(2);
+        dl->ChannelsSetCurrent(1);
+        ImGui::SetCursorPos(ImVec2(12.0f, (kBarHeight - kHeight) * 0.5f));
 
-        // QUARTZ TOOLCHAIN
+        // View and file
+        ImGui::BeginGroup();
+        if (button("\xef\x81\xbc##explorer", "Toggle explorer", state.showSidebar))
+            state.showSidebar = !state.showSidebar;
+        ImGui::SameLine();
+        if (button("\xef\x80\x8a##panel", "Toggle bottom panel", state.showBottomPanel))
+            state.showBottomPanel = !state.showBottomPanel;
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!hasFile);
+        if (button("\xef\x83\x87##save", hasFile ? "Save (⌘S)" : "No active file",
+                   ImGui::GetTime() < flashUntil))
+            save();
+        ImGui::EndDisabled();
+        endGroup(dl);
+
         if (isQuartz) {
-            actionButton("Compile",
-                         "\xef\x9e\x96",
-                         ImVec4(0.38f, 0.52f, 0.72f, 0.14f),
-                         ImVec4(0.38f, 0.52f, 0.72f, 0.28f),
-                         "Compile Quartz to AIFS",
-                         [&]() { compile(state, editor); });
-
-            ImGui::SameLine(0.0f, kItemGap);
-
-            actionButton("Debug",
-                         "\xef\x81\x9b",
-                         ImVec4(0.48f, 0.38f, 0.68f, 0.14f),
-                         ImVec4(0.48f, 0.38f, 0.68f, 0.28f),
-                         "Validate Quartz syntax and semantics",
-                         [&]() { debugValidate(state, editor); });
-
-            ImGui::SameLine(0.0f, kItemGap);
-
-            const float padY = std::max(0.0f, (kControlHeight - ImGui::GetTextLineHeight()) * 0.5f);
-            constexpr ImVec4 fieldBg(1.0f, 1.0f, 1.0f, 0.04f);
-            constexpr ImVec4 fieldHover(1.0f, 1.0f, 1.0f, 0.07f);
-            constexpr ImVec4 fieldActive(1.0f, 1.0f, 1.0f, 0.10f);
-            constexpr ImVec4 fieldBorder(1.0f, 1.0f, 1.0f, 0.10f);
-
-            ImGui::PushID("StepsMinus");
-            ImGui::PushStyleColor(ImGuiCol_Button, fieldBg);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, fieldHover);
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, fieldActive);
-            ImGui::PushStyleColor(ImGuiCol_Border, fieldBorder);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, kRounding);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
-
-            if (ImGui::Button("\xef\x81\xa8", ImVec2(kControlHeight, kControlHeight))) {
-                state.simSteps = std::max(1, state.simSteps - 1);
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Decrease simulation steps");
-
-            ImGui::PopStyleVar(3);
-            ImGui::PopStyleColor(4);
-            ImGui::PopID();
-
-            ImGui::SameLine(0.0f, 3.0f);
-
-            ImGui::SetNextItemWidth(68.0f);
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8.0f, padY));
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, kRounding);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-            ImGui::PushStyleColor(ImGuiCol_FrameBg, fieldBg);
-            ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, fieldHover);
-            ImGui::PushStyleColor(ImGuiCol_FrameBgActive, fieldActive);
-            ImGui::PushStyleColor(ImGuiCol_Border, fieldBorder);
-
-            ImGui::InputInt("##SimulationSteps", &state.simSteps, 0, 0);
-
-            ImGui::PopStyleColor(4);
-            ImGui::PopStyleVar(3);
-
-            if (state.simSteps < 1)
-                state.simSteps = 1;
-
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Number of simulation steps");
-
-            ImGui::SameLine(0.0f, 3.0f);
-
-            ImGui::PushID("StepsPlus");
-            ImGui::PushStyleColor(ImGuiCol_Button, fieldBg);
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, fieldHover);
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, fieldActive);
-            ImGui::PushStyleColor(ImGuiCol_Border, fieldBorder);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, kRounding);
-            ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-            ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
-
-            if (ImGui::Button("\xef\x81\xa7", ImVec2(kControlHeight, kControlHeight))) {
-                state.simSteps += 1;
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Increase simulation steps");
-
-            ImGui::PopStyleVar(3);
-            ImGui::PopStyleColor(4);
-            ImGui::PopID();
-
-            ImGui::SameLine(0.0f, kItemGap);
-
-            actionButton("Run",
-                         "\xef\x81\x8b",
-                         ImVec4(0.18f, 0.44f, 0.32f, 1.0f),
-                         ImVec4(0.22f, 0.52f, 0.38f, 1.0f),
-                         "Compile and Run Simulation (F5)",
-                         [&]() { SimulationController::simulate(state, editor); });
-
-            ImGui::SameLine(0.0f, kItemGap);
-
-            if (ImGui::Button("Export", ImVec2(0.0f, kControlHeight))) {
-                ImGui::OpenPopup("QuartzExportMenu");
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Export CFG or DPN");
-
-            if (ImGui::BeginPopup("QuartzExportMenu")) {
-                if (ImGui::MenuItem("Export CFG"))
-                    exportCFG(state, editor);
-                if (ImGui::MenuItem("Export DPN"))
-                    exportDPN(state, editor);
+            // Build tools
+            ImGui::BeginGroup();
+            if (button("\xef\x9e\x96  Compile", "Compile Quartz to AIFS")) compile(state, editor);
+            ImGui::SameLine();
+            if (button("\xef\x81\x9b  Debug", "Validate syntax and semantics")) debugValidate(state, editor);
+            ImGui::SameLine();
+            if (button("Export", "Export CFG or DPN")) ImGui::OpenPopup("ExportMenu");
+            if (ImGui::BeginPopup("ExportMenu")) {
+                if (ImGui::MenuItem("Export CFG")) exportCFG(state, editor);
+                if (ImGui::MenuItem("Export DPN")) exportDPN(state, editor);
                 ImGui::EndPopup();
             }
+            endGroup(dl);
+
+            // Steps and Run belong together
+            ImGui::BeginGroup();
+            if (button("\xef\x81\xa8##less", "Fewer steps")) --state.simSteps;
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(60.0f);
+            ImGui::InputInt("##steps", &state.simSteps, 0, 0);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Simulation steps");
+            ImGui::SameLine();
+            if (button("\xef\x81\xa7##more", "More steps")) ++state.simSteps;
+            state.simSteps = std::max(1, state.simSteps);
+            ImGui::SameLine(0.0f, 8.0f);
+            if (runButton("Compile and run (F5)")) SimulationController::simulate(state, editor);
+            endGroup(dl);
         } else if (isAifs) {
-            ImGui::SameLine(0.0f, kItemGap);
-            actionButton("Run",
-                         "\xef\x81\x8b",
-                         ImVec4(0.18f, 0.44f, 0.32f, 1.0f),
-                         ImVec4(0.22f, 0.52f, 0.38f, 1.0f),
-                         "Run Simulation (F5)",
-                         [&]() { SimulationController::simulateAifs(state, editor); });
+            ImGui::BeginGroup();
+            if (runButton("Run simulation (F5)")) SimulationController::simulateAifs(state, editor);
+            endGroup(dl);
         } else {
-            ImGui::SameLine(0.0f, kItemGap);
-            ImGui::SetCursorPosY(textY);
-            ImGui::TextDisabled(hasFile
-                                    ? "Open a .qrz file to enable toolchain"
-                                    : "Open a Quartz file to begin");
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("Open a .qrz file to use the toolchain");
+            ImGui::SameLine();
         }
 
-        // RIGHT: ACTIVE FILE
-        const std::string fileLabel = hasFile
-                                          ? state.currentFile.filename().string()
-                                          : std::string("No active file");
-        const char *fileIcon = "\xef\x85\x9b";
-        constexpr float iconGap = 7.0f;
-        const float iconWidth = hasFile ? ImGui::CalcTextSize(fileIcon).x + iconGap : 0.0f;
-        const float textWidth = iconWidth + ImGui::CalcTextSize(fileLabel.c_str()).x;
-
-        const float startX = std::max(ImGui::GetCursorPosX() + kItemGap,
-                                      ImGui::GetWindowWidth() - textWidth - kPadX - 4.0f);
-
+        // Active file chip on the right, hidden if it would overlap
         if (hasFile) {
-            ImGui::SetCursorPos(ImVec2(startX, textY));
-            ImGui::TextDisabled("%s", fileIcon);
-
-            ImGui::SameLine(0.0f, iconGap);
-            ImGui::SetCursorPosY(textY);
-            ImGui::PushStyleColor(ImGuiCol_Text,
-                                  withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Text), 0.82f));
-            ImGui::TextUnformatted(fileLabel.c_str());
-            ImGui::PopStyleColor();
-        } else {
-            ImGui::SetCursorPos(ImVec2(startX, textY));
-            ImGui::TextDisabled("No active file");
+            const float width = ImGui::CalcTextSize(name.c_str()).x + 30.0f;
+            const float x = ImGui::GetWindowWidth() - width - 12.0f;
+            if (x > ImGui::GetCursorPosX()) {
+                ImGui::SetCursorPos(ImVec2(x, (kBarHeight - kHeight) * 0.5f));
+                const ImVec2 p = ImGui::GetCursorScreenPos();
+                dl->AddRect(p, ImVec2(p.x + width, p.y + kHeight),
+                            ImGui::GetColorU32(alpha(accent(), 0.30f)), 15.0f);
+                dl->AddCircleFilled(ImVec2(p.x + 12.0f, p.y + kHeight * 0.5f), 3.0f,
+                                    ImGui::GetColorU32(accent()));
+                dl->AddText(ImVec2(p.x + 20.0f, p.y + (kHeight - ImGui::GetFontSize()) * 0.5f),
+                            ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+                ImGui::Dummy(ImVec2(width, kHeight));
+            }
         }
 
+        dl->ChannelsMerge();
+        ImGui::PopStyleColor(3);
+        ImGui::PopStyleVar(3);
         ImGui::EndChild();
+
+        ImGui::PushStyleColor(ImGuiCol_Separator, ImVec4(1.0f, 1.0f, 1.0f, 0.08f));
         ImGui::Separator();
+        ImGui::PopStyleColor();
     }
 
 private:
@@ -271,141 +172,48 @@ private:
         return requested;
     }
 
-    static constexpr float kToolbarHeight = 48.0f;
-    static constexpr float kControlHeight = 32.0f;
-    static constexpr float kPadX = 10.0f;
-    static constexpr float kItemGap = 6.0f;
-    static constexpr float kRounding = 6.0f;
+    static constexpr float kBarHeight = 50.0f;
+    static constexpr float kHeight = 30.0f;
+
+    // Sampled from the attached dark slate swatch (#17191C)
+    static ImVec4 toolbarBg() { return {0.090f, 0.098f, 0.110f, 1.0f}; }
 
     static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
 
-    static ImVec4 withAlpha(ImVec4 c, float a) {
+    static ImVec4 alpha(ImVec4 c, float a) {
         c.w = a;
         return c;
     }
 
-    static ImVec4 tint(const ImVec4 &c, float amount) {
-        const float luma = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z;
-        const float target = luma < 0.5f ? 1.0f : 0.0f;
-        return {
-            c.x + (target - c.x) * amount,
-            c.y + (target - c.y) * amount,
-            c.z + (target - c.z) * amount,
-            c.w
-        };
+    static bool button(const char *label, const char *tip, bool on = false) {
+        ImGui::PushStyleColor(ImGuiCol_Button, alpha(accent(), on ? 0.26f : 0.0f));
+        const bool clicked = ImGui::Button(label, ImVec2(0.0f, kHeight));
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", tip);
+        return clicked;
     }
 
-    template<typename Callback>
-    static void iconButton(const char *id,
-                           const char *icon,
-                           bool active,
-                           const char *tooltip,
-                           Callback callback,
-                           bool disabled = false) {
-        ImGui::PushID(id);
-
-        constexpr ImVec2 size(kControlHeight, kControlHeight);
-        const ImVec2 pos = ImGui::GetCursorScreenPos();
-        const bool hovering = !disabled
-                              && ImGui::IsMouseHoveringRect(pos,
-                                                            ImVec2(pos.x + size.x, pos.y + size.y));
-
-        const ImVec4 text = ImGui::GetStyleColorVec4(ImGuiCol_Text);
-
-        ImGui::PushStyleColor(ImGuiCol_Button,
-                              active
-                                  ? ImVec4(1.0f, 1.0f, 1.0f, 0.09f)
-                                  : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.08f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 1.0f, 1.0f, 0.13f));
-        ImGui::PushStyleColor(ImGuiCol_Text, withAlpha(text, (active || hovering) ? 1.0f : 0.68f));
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, kRounding);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(0.0f, 0.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-
-        if (disabled)
-            ImGui::BeginDisabled();
-
-        if (ImGui::Button(icon, size))
-            callback();
-
-        if (active) {
-            const ImVec2 min = ImGui::GetItemRectMin();
-            const ImVec2 max = ImGui::GetItemRectMax();
-            const float cx = (min.x + max.x) * 0.5f;
-            ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(cx - 6.0f, max.y - 3.0f),
-                                                      ImVec2(cx + 6.0f, max.y - 1.0f),
-                                                      ImGui::GetColorU32(accent()),
-                                                      1.0f);
-        }
-
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", tooltip);
-
-        if (disabled)
-            ImGui::EndDisabled();
-
-        ImGui::PopStyleVar(3);
+    // The only solid control, so the main action stands out
+    static bool runButton(const char *tip) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.45f, 0.85f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent());
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.36f, 0.72f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
+        const bool clicked = ImGui::Button("\xef\x81\x8b  Run", ImVec2(0.0f, kHeight));
         ImGui::PopStyleColor(4);
-        ImGui::PopID();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+        return clicked;
     }
 
-    template<typename Callback>
-    static void actionButton(const char *label,
-                             const char *icon,
-                             const ImVec4 &normal,
-                             const ImVec4 &hovered,
-                             const char *tooltip,
-                             Callback callback) {
-        ImGui::PushID(label);
-
-        const ImVec4 pressed(std::min(hovered.x * 1.12f, 1.0f),
-                             std::min(hovered.y * 1.12f, 1.0f),
-                             std::min(hovered.z * 1.12f, 1.0f),
-                             std::min(hovered.w + 0.10f, 1.0f));
-
-        ImGui::PushStyleColor(ImGuiCol_Button, normal);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, hovered);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, pressed);
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(hovered.x, hovered.y, hovered.z, 0.55f));
-
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, kRounding);
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 1.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
-                            ImVec2(14.0f, (kControlHeight - ImGui::GetFontSize()) * 0.5f));
-
-        const std::string text = std::string(icon) + "   " + label;
-
-        if (ImGui::Button(text.c_str(), ImVec2(0.0f, kControlHeight)))
-            callback();
-
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", tooltip);
-
-        ImGui::PopStyleVar(3);
-        ImGui::PopStyleColor(4);
-        ImGui::PopID();
-    }
-
-    static void separator() {
-        ImDrawList *drawList = ImGui::GetWindowDrawList();
-
-        const ImVec2 pos = ImGui::GetCursorScreenPos();
-        constexpr float height = kControlHeight;
-
-        const float x = std::floor(pos.x + 5.0f) + 0.5f;
-        const float y1 = pos.y + 7.0f;
-        const float y2 = pos.y + height - 7.0f;
-
-        drawList->AddLine(ImVec2(x, y1),
-                          ImVec2(x, y2),
-                          ImGui::GetColorU32(
-                              withAlpha(ImGui::GetStyleColorVec4(ImGuiCol_Border), 0.9f)),
-                          1.0f);
-
-        ImGui::Dummy(ImVec2(11.0f, height));
-        ImGui::SameLine(0.0f, kItemGap);
+    static void endGroup(ImDrawList *dl) {
+        ImGui::EndGroup();
+        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        dl->ChannelsSetCurrent(0);
+        dl->AddRectFilled(ImVec2(a.x - 3.0f, a.y - 3.0f), ImVec2(b.x + 3.0f, b.y + 3.0f),
+                          ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.04f)), 10.0f);
+        dl->ChannelsSetCurrent(1);
+        ImGui::SameLine(0.0f, 14.0f);
     }
 
     static void debugValidate(AppState &state, TextEditor &editor) {
