@@ -6,9 +6,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <map>
+#include <set>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -17,13 +22,15 @@ public:
     struct State {
         bool enabled = false;
         bool hasResult = false;
-        bool stale = false; // editor text differs from the compiled build
+        bool stale = false;
         bool playing = false;
-        int scrubFrame = -1; // -1 = latest
+        bool changedOnly = false;
+        int scrubFrame = -1;
         double nextStep = 0.0;
         size_t builtHash = 0;
         std::filesystem::file_time_type aifsTime{};
         std::string statusText = "Idle";
+        char filter[64]{};
         kiesel::sim::Result result;
     };
 
@@ -32,7 +39,6 @@ public:
         update(st, source, false, file);
     }
 
-    // Runs once per new .aifs build, so a failure is not retried every frame
     static void update(State &st, const std::string &source, bool textChanged,
                        const std::filesystem::path &file) {
         if (!st.enabled)
@@ -51,35 +57,37 @@ public:
             return;
         }
         if (built == st.aifsTime) {
-            if (textChanged)
+            if (textChanged && st.builtHash != 0)
                 st.stale = std::hash<std::string>{}(source) != st.builtHash;
             return;
         }
 
         st.aifsTime = built;
         const auto saved = std::filesystem::last_write_time(file, ec);
-        st.stale = !ec && saved > built;
-        st.builtHash = st.stale ? 0 : std::hash<std::string>{}(source);
+        const std::string diskSource = readFileOrEmpty(file);
+        st.builtHash = diskSource.empty() ? 0 : std::hash<std::string>{}(diskSource);
+        const size_t editorHash = std::hash<std::string>{}(source);
+        st.stale = (!ec && saved > built) || (st.builtHash != 0 && editorHash != st.builtHash);
         st.scrubFrame = -1;
         st.playing = false;
+
         try {
             st.result = kiesel::sim::AIFSSimulator::run(aifs, 10);
             st.hasResult = st.result.success && !st.result.trace.empty();
-            st.statusText = st.hasResult
-                                ? "Ready"
-                                : st.result.success
-                                      ? "No frames produced"
-                                      : "Simulation failed: " + st.result.error;
-            if (st.hasResult)
-                st.statusText = aifs.filename().string() + (allDefault(st.result)
-                                                                ? ": every value is 0/false"
-                                                                : ": ready");
+            if (!st.hasResult) {
+                st.statusText = st.result.success
+                                    ? "No frames produced"
+                                    : "Simulation failed: " + st.result.error;
+                return;
+            }
+            st.statusText = aifs.filename().string() + (allDefault(st.result)
+                                                            ? " · zero/false"
+                                                            : " · live");
         } catch (const std::exception &e) {
             fail(st, std::string("Error: ") + e.what());
         }
     }
 
-    // Call after editor.Render(), with the editor's window still current
     static void renderInlineAnnotations(const State &st, TextEditor &editor, ImFont *editorFont) {
         if (!st.enabled || !st.hasResult || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
             return;
@@ -89,31 +97,43 @@ public:
             return;
 
         const int last = frameIndex(st);
+        const auto names = collectVarNames(st.result);
         std::map<std::string, std::string> latest;
-        for (int i = 0; i <= last; ++i)
-            for (const auto &var: st.result.variables) {
-                const auto &values = st.result.trace[i].state.values;
-                const auto it = values.find(var.name);
+        for (int i = 0; i <= last; ++i) {
+            const auto &values = st.result.trace[static_cast<size_t>(i)].state.values;
+            for (const auto &name: names) {
+                const auto it = values.find(name);
                 if (it != values.end())
-                    latest[var.name] = kiesel::sim::valueToString(it->second);
+                    latest[name] = kiesel::sim::valueToString(it->second);
             }
+        }
 
         struct Tag {
             std::string text;
+            std::string meta;
             bool changed = false;
         };
         std::map<int, Tag> tags;
-        const auto &changed = st.result.trace[last].changedVariables;
-        for (const auto &[name, value]: latest) {
+        const auto &changed = st.result.trace[static_cast<size_t>(last)].changedVariables;
+
+        for (const auto &name: names) {
+            const auto lit = latest.find(name);
+            if (lit == latest.end())
+                continue;
             const int line = findLine(lines, name);
             if (line < 0)
                 continue;
+            const bool isChanged = std::find(changed.begin(), changed.end(), name) != changed.end();
             Tag &tag = tags[line];
-            tag.text += (tag.text.empty() ? "" : "   ") + name + " = " + value;
-            tag.changed |= std::find(changed.begin(), changed.end(), name) != changed.end();
+            if (!tag.text.empty())
+                tag.text += "  ";
+            tag.text += name + "=" + lit->second + (isChanged ? "*" : "");
+            if (!tag.meta.empty())
+                tag.meta += "\n";
+            tag.meta += name + " = " + lit->second;
+            tag.changed |= isChanged;
         }
 
-        // Measure with the editor's font, or rows drift away from their lines
         if (editorFont)
             ImGui::PushFont(editorFont);
         const float lineH = ImGui::GetTextLineHeight();
@@ -121,22 +141,40 @@ public:
         const ImVec2 max(min.x + ImGui::GetWindowWidth(), min.y + ImGui::GetWindowHeight());
         const int cursorLine = editor.GetCursorPosition().mLine;
         const float cursorY = editor.GetCursorScreenPosition().y;
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
 
         ImDrawList *draw = ImGui::GetForegroundDrawList();
         draw->PushClipRect(min, max, true);
+
+        const int alpha = st.stale ? 120 : 245;
         for (const auto &[line, tag]: tags) {
-            const float y = cursorY + (line - cursorLine) * lineH;
+            const float y = cursorY + static_cast<float>(line - cursorLine) * lineH;
             if (y < min.y || y + lineH > max.y)
                 continue;
-            const std::string label = "// " + tag.text;
-            const ImVec2 size = ImGui::CalcTextSize(label.c_str());
-            const float x = max.x - size.x - 30.0f;
-            const int alpha = st.stale ? 110 : 255;
-            draw->AddRectFilled(ImVec2(x - 10, y), ImVec2(x + size.x + 10, y + lineH),
-                                tag.changed ? IM_COL32(52, 88, 200, alpha) : IM_COL32(18, 32, 82, alpha), 4.0f);
-            draw->AddRectFilled(ImVec2(x - 10, y), ImVec2(x - 7, y + lineH),
-                                IM_COL32(120, 165, 255, alpha), 2.0f);
-            draw->AddText(ImVec2(x, y), IM_COL32(220, 232, 255, alpha), label.c_str());
+
+            const ImVec2 size = ImGui::CalcTextSize(tag.text.c_str());
+            const float padX = 8.0f;
+            const float x0 = max.x - size.x - padX * 2.0f - 22.0f;
+            const float x1 = x0 + size.x + padX * 2.0f;
+            const ImVec2 r0(x0, y + 1.0f);
+            const ImVec2 r1(x1, y + lineH - 1.0f);
+
+            const ImU32 bg = st.stale
+                                 ? IM_COL32(52, 42, 24, alpha)
+                                 : (tag.changed ? IM_COL32(38, 66, 128, alpha) : IM_COL32(28, 32, 38, alpha));
+            const ImU32 accent = st.stale
+                                     ? IM_COL32(226, 166, 68, alpha)
+                                     : (tag.changed ? IM_COL32(102, 188, 255, alpha) : IM_COL32(78, 112, 178, alpha));
+
+            draw->AddRectFilled(r0, r1, bg, 4.0f);
+            draw->AddRectFilled(ImVec2(r0.x, r0.y), ImVec2(r0.x + 3.0f, r1.y), accent, 2.0f);
+            draw->AddText(ImVec2(r0.x + padX, y + (lineH - size.y) * 0.5f),
+                          IM_COL32(224, 232, 246, alpha), tag.text.c_str());
+
+            if (mouse.x >= r0.x && mouse.x <= r1.x && mouse.y >= r0.y && mouse.y <= r1.y) {
+                ImGui::SetTooltip("%s%s", tag.meta.c_str(),
+                                  st.stale ? "\n(stale: recompile .qrz)" : "");
+            }
         }
         draw->PopClipRect();
         if (editorFont)
@@ -154,46 +192,77 @@ public:
             st.playing = st.scrubFrame < maxFrame;
         }
 
-        if (ImGui::Button(st.playing ? "Pause" : "Play", ImVec2(64, 0))) {
+        const int curIdx = frameIndex(st);
+
+        if (ImGui::Button(st.playing ? "Pause" : "Play", ImVec2(58, 0))) {
             st.playing = !st.playing;
-            if (st.playing && frameIndex(st) == maxFrame)
+            if (st.playing && curIdx == maxFrame)
                 st.scrubFrame = 0;
         }
-        ImGui::SameLine();
-        int frame = frameIndex(st);
-        ImGui::SetNextItemWidth(-1);
-        if (ImGui::SliderInt("##scrub", &frame, 0, maxFrame, "Frame %d")) {
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ImGui::Button("<") && curIdx > 0) {
+            st.playing = false;
+            st.scrubFrame = curIdx - 1;
+        }
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ImGui::Button(">") && curIdx < maxFrame) {
+            st.playing = false;
+            st.scrubFrame = curIdx + 1;
+        }
+        ImGui::SameLine(0.0f, 6.0f);
+
+        int frame = curIdx;
+        ImGui::SetNextItemWidth(std::max(80.0f, ImGui::GetContentRegionAvail().x - 118.0f));
+        if (ImGui::SliderInt("##scrub", &frame, 0, maxFrame, "t=%d")) {
             st.scrubFrame = frame;
             st.playing = false;
         }
+        ImGui::SameLine(0.0f, 4.0f);
+        if (ImGui::SmallButton("Latest")) {
+            st.playing = false;
+            st.scrubFrame = -1;
+        }
 
-        const auto &current = st.result.trace[frameIndex(st)];
-        if (ImGui::BeginTable("XRayVariables", 4,
+        ImGui::SetNextItemWidth(160.0f);
+        ImGui::InputTextWithHint("##xrayFilter", "Filter vars...", st.filter, sizeof(st.filter));
+        ImGui::SameLine(0.0f, 8.0f);
+        ImGui::Checkbox("Changed only", &st.changedOnly);
+
+        const std::string needle = toLower(st.filter);
+        const auto &current = st.result.trace[static_cast<size_t>(curIdx)];
+        const auto names = collectVarNames(st.result);
+
+        if (ImGui::BeginTable("XRayVariables", 2,
                               ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY,
-                              ImVec2(0, current.transitionGuards.empty() ? 0.0f : -22.0f))) {
+                              ImVec2(0, current.transitionGuards.empty() ? 0.0f : -24.0f))) {
             ImGui::TableSetupScrollFreeze(0, 1);
-            for (const char *title: {"Variable", "Value", "Type", "Section"})
-                ImGui::TableSetupColumn(title);
+            ImGui::TableSetupColumn("Variable");
+            ImGui::TableSetupColumn("Value");
             ImGui::TableHeadersRow();
-            for (const auto &var: st.result.variables) {
-                const auto it = current.state.values.find(var.name);
+
+            for (const auto &name: names) {
+                const auto it = current.state.values.find(name);
                 if (it == current.state.values.end())
                     continue;
-                const auto &c = current.changedVariables;
+                const bool isChanged = std::find(current.changedVariables.begin(),
+                                                 current.changedVariables.end(),
+                                                 name) != current.changedVariables.end();
+                if (st.changedOnly && !isChanged)
+                    continue;
+                if (!needle.empty() && toLower(name.c_str()).find(needle) == std::string::npos)
+                    continue;
+
                 ImGui::TableNextRow();
-                if (std::find(c.begin(), c.end(), var.name) != c.end())
-                    ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(65, 105, 225, 80));
+                if (isChanged)
+                    ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, IM_COL32(53, 116, 240, 72));
                 ImGui::TableNextColumn();
-                ImGui::TextUnformatted(var.name.c_str());
+                ImGui::TextUnformatted(name.c_str());
                 ImGui::TableNextColumn();
                 ImGui::TextUnformatted(kiesel::sim::valueToString(it->second).c_str());
-                ImGui::TableNextColumn();
-                ImGui::TextDisabled("%s", var.type.c_str());
-                ImGui::TableNextColumn();
-                ImGui::TextDisabled("%s", var.section.c_str());
             }
             ImGui::EndTable();
         }
+
         if (!current.transitionGuards.empty()) {
             std::string guards = "Guards:";
             for (const auto &g: current.transitionGuards)
@@ -202,7 +271,7 @@ public:
         }
     }
 
-    static void renderWaveformStrip(const State &st, float height = 56.0f) {
+    static void renderWaveformStrip(const State &st, float height = 58.0f) {
         if (!st.enabled || !st.hasResult || st.result.trace.empty())
             return;
 
@@ -211,15 +280,16 @@ public:
                                   ? steps - 1
                                   : std::clamp(st.scrubFrame, 0, steps - 1);
 
-        const int lanes = std::min(3, static_cast<int>(st.result.variables.size()));
+        const auto names = collectVarNames(st.result);
+        const int lanes = std::min(3, static_cast<int>(names.size()));
         if (lanes <= 0)
             return;
 
         const float availW = ImGui::GetContentRegionAvail().x;
-        const float labelW = 104.0f;
-        const float plotW = std::max(60.0f, availW - labelW - 18.0f);
+        const float labelW = 108.0f;
+        const float plotW = std::max(60.0f, availW - labelW - 16.0f);
 
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(12, 18, 34, 235));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(23, 25, 28, 252));
         ImGui::BeginChild("##XRayWaveformStrip",
                           ImVec2(0.0f, height),
                           false,
@@ -227,7 +297,7 @@ public:
 
         ImDrawList *dl = ImGui::GetWindowDrawList();
         const ImVec2 base = ImGui::GetWindowPos();
-        dl->AddLine(base, ImVec2(base.x + availW, base.y), IM_COL32(92, 148, 255, 85), 1.0f);
+        dl->AddLine(base, ImVec2(base.x + availW, base.y), IM_COL32(54, 58, 65, 255), 1.0f);
 
         const float laneH = (height - 8.0f) / static_cast<float>(lanes);
         const float stepW = plotW / static_cast<float>(steps);
@@ -235,73 +305,74 @@ public:
 
         ImGui::InvisibleButton("##WaveformClickArea", ImVec2(availW, height));
         const bool hovered = ImGui::IsItemHovered();
+        const bool activeDrag = ImGui::IsItemActive() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
         const ImVec2 mouse = ImGui::GetIO().MousePos;
 
         for (int l = 0; l < lanes; ++l) {
-            const auto &var = st.result.variables[static_cast<size_t>(l)];
+            const std::string &name = names[static_cast<size_t>(l)];
             const float ly0 = plotOrigin.y + static_cast<float>(l) * laneH;
             const float ly1 = ly0 + laneH - 3.0f;
             const float hiY = ly0 + 4.0f;
             const float loY = ly1 - 3.0f;
 
-            dl->AddText(ImVec2(base.x + 12.0f, (ly0 + ly1) * 0.5f - ImGui::GetTextLineHeight() * 0.5f),
-                        IM_COL32(155, 185, 230, 210),
-                        var.name.c_str());
+            dl->AddText(ImVec2(base.x + 10.0f, (ly0 + ly1) * 0.5f - ImGui::GetTextLineHeight() * 0.5f),
+                        IM_COL32(158, 168, 184, 220),
+                        name.c_str());
 
-            // Subtle horizontal guide
             dl->AddLine(ImVec2(plotOrigin.x, ly1),
                         ImVec2(plotOrigin.x + plotW, ly1),
-                        IM_COL32(75, 105, 160, 45),
+                        IM_COL32(54, 58, 65, 160),
                         1.0f);
 
             for (int t = 0; t < steps; ++t) {
                 const auto &frame = st.result.trace[static_cast<size_t>(t)];
-                const auto it = frame.state.values.find(var.name);
+                const auto it = frame.state.values.find(name);
                 const std::string valStr = (it != frame.state.values.end())
                                                ? kiesel::sim::valueToString(it->second)
                                                : "0";
-                const bool high = (valStr == "true" || valStr == "1"
-                                   || (valStr != "0" && valStr != "false" && !valStr.empty()));
-                const float y = high ? hiY : loY;
+                const float norm = sampleNorm(valStr);
+                const float y = loY - norm * (loY - hiY);
                 const float x0 = plotOrigin.x + static_cast<float>(t) * stepW;
                 const float x1 = x0 + stepW;
 
                 const bool changed = std::find(frame.changedVariables.begin(),
                                                frame.changedVariables.end(),
-                                               var.name) != frame.changedVariables.end();
+                                               name) != frame.changedVariables.end();
                 const ImU32 stroke = changed
-                                         ? IM_COL32(125, 215, 255, 255)
-                                         : IM_COL32(78, 138, 255, 215);
+                                         ? IM_COL32(112, 214, 255, 255)
+                                         : IM_COL32(78, 138, 255, 200);
 
                 dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), stroke, 2.0f);
 
                 if (t + 1 < steps) {
                     const auto &nextFrame = st.result.trace[static_cast<size_t>(t + 1)];
-                    const auto nit = nextFrame.state.values.find(var.name);
+                    const auto nit = nextFrame.state.values.find(name);
                     const std::string nextStr = (nit != nextFrame.state.values.end())
                                                     ? kiesel::sim::valueToString(nit->second)
                                                     : "0";
-                    const bool nextHigh = (nextStr == "true" || nextStr == "1"
-                                           || (nextStr != "0" && nextStr != "false" && !nextStr.empty()));
-                    const float ny = nextHigh ? hiY : loY;
-                    if (ny != y)
+                    const float ny = loY - sampleNorm(nextStr) * (loY - hiY);
+                    if (std::fabs(ny - y) > 0.5f)
                         dl->AddLine(ImVec2(x1, y), ImVec2(x1, ny), stroke, 2.0f);
                 }
             }
         }
 
-        // Playhead + click-to-scrub
         const float px = plotOrigin.x + (static_cast<float>(activeIdx) + 0.5f) * stepW;
         dl->AddLine(ImVec2(px, base.y), ImVec2(px, base.y + height),
-                    IM_COL32(180, 228, 255, 230), 1.75f);
+                    IM_COL32(142, 210, 255, 235), 1.75f);
 
-        if (hovered && mouse.x >= plotOrigin.x && mouse.x <= plotOrigin.x + plotW) {
-            const int clickedStep = std::clamp(
+        if ((hovered || activeDrag) && mouse.x >= plotOrigin.x && mouse.x <= plotOrigin.x + plotW) {
+            const int step = std::clamp(
                 static_cast<int>((mouse.x - plotOrigin.x) / stepW), 0, steps - 1);
-            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                const_cast<State &>(st).scrubFrame = clickedStep;
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || activeDrag) {
+                auto &mut = const_cast<State &>(st);
+                mut.playing = false;
+                mut.scrubFrame = step;
             }
-            ImGui::SetTooltip("Jump to step t=%d / %d", clickedStep + 1, steps);
+            const float hx = plotOrigin.x + (static_cast<float>(step) + 0.5f) * stepW;
+            dl->AddLine(ImVec2(hx, base.y), ImVec2(hx, base.y + height),
+                        IM_COL32(255, 255, 255, 70), 1.0f);
+            ImGui::SetTooltip("Scrub to t=%d / %d", step + 1, steps);
         }
 
         ImGui::EndChild();
@@ -309,22 +380,55 @@ public:
     }
 
 private:
+    static std::vector<std::string> collectVarNames(const kiesel::sim::Result &result) {
+        std::set<std::string> seen;
+        for (const auto &frame: result.trace) {
+            for (const auto &[k, _]: frame.state.values)
+                seen.insert(k);
+        }
+        return std::vector<std::string>(seen.begin(), seen.end());
+    }
+
     static void fail(State &st, const std::string &message) {
         st.hasResult = false;
         st.playing = false;
         st.statusText = message;
     }
 
+    static std::string readFileOrEmpty(const std::filesystem::path &path) {
+        std::ifstream ifs(path, std::ios::binary);
+        if (!ifs)
+            return {};
+        std::ostringstream ss;
+        ss << ifs.rdbuf();
+        return ss.str();
+    }
+
+    static std::string toLower(const char *s) {
+        std::string out(s ? s : "");
+        for (char &c: out)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return out;
+    }
+
+    static float sampleNorm(const std::string &val) {
+        if (val == "true" || val == "1") return 1.0f;
+        if (val == "false" || val == "0" || val.empty()) return 0.0f;
+        char *end = nullptr;
+        const double num = std::strtod(val.c_str(), &end);
+        if (end != val.c_str() && *end == '\0')
+            return std::clamp(static_cast<float>(std::fabs(num) > 0.0 ? 1.0 : 0.0), 0.0f, 1.0f);
+        return 0.65f;
+    }
+
     static bool allDefault(const kiesel::sim::Result &result) {
-        for (const auto &frame: result.trace)
-            for (const auto &var: result.variables) {
-                const auto it = frame.state.values.find(var.name);
-                if (it == frame.state.values.end())
-                    continue;
-                const std::string v = kiesel::sim::valueToString(it->second);
+        for (const auto &frame: result.trace) {
+            for (const auto &[_, val]: frame.state.values) {
+                const std::string v = kiesel::sim::valueToString(val);
                 if (v != "0" && v != "false")
                     return false;
             }
+        }
         return true;
     }
 
@@ -337,11 +441,22 @@ private:
         return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
     }
 
-    // Whole-word match outside // comments; prefers a line that assigns or declares
+    static size_t findCommentStart(const std::string &line) {
+        bool inStr = false;
+        for (size_t i = 0; i + 1 < line.size(); ++i) {
+            if (line[i] == '"' && (i == 0 || line[i - 1] != '\\'))
+                inStr = !inStr;
+            if (!inStr && line[i] == '/' && line[i + 1] == '/')
+                return i;
+        }
+        return std::string::npos;
+    }
+
     static int findLine(const std::vector<std::string> &lines, const std::string &name) {
         int first = -1;
         for (int r = 0; r < static_cast<int>(lines.size()); ++r) {
-            const std::string code = lines[r].substr(0, lines[r].find("//"));
+            const size_t cpos = findCommentStart(lines[r]);
+            const std::string code = cpos == std::string::npos ? lines[r] : lines[r].substr(0, cpos);
             for (size_t p = code.find(name); p != std::string::npos; p = code.find(name, p + 1)) {
                 const size_t end = p + name.size();
                 if ((p > 0 && isWord(code[p - 1])) || (end < code.size() && isWord(code[end])))
