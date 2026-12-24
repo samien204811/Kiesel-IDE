@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -36,6 +37,13 @@ public:
         std::string lastQuery;
         bool lastMatchCase = false;
         bool lastWholeWord = false;
+
+        // Visual spice state
+        float animOpen = 0.0f;
+        float animReplace = 0.0f;
+        float shakeTime = 0.0f;
+        double flashUntil = 0.0;
+        int lastReplacedCount = 0;
     };
 
     static void openFind(State &st, TextEditor &editor) {
@@ -84,31 +92,88 @@ public:
 
     // Call right BEFORE editor.Render(...) inside the editor child window so it floats top-right
     static void render(State &st, TextEditor &editor) {
-        if (!st.open)
+        const float targetOpen = st.open ? 1.0f : 0.0f;
+        const float targetReplace = st.showReplace ? 1.0f : 0.0f;
+        st.animOpen = glide(st.animOpen, targetOpen, 18.0f);
+        st.animReplace = glide(st.animReplace, targetReplace, 18.0f);
+
+        if (st.shakeTime > 0.0f) {
+            st.shakeTime = std::max(0.0f, st.shakeTime - std::min(ImGui::GetIO().DeltaTime, 0.05f));
+        }
+
+        if (!st.open && st.animOpen < 0.01f)
             return;
 
         const ImVec2 avail = ImGui::GetContentRegionAvail();
-        const float barWidth = std::min(430.0f, std::max(280.0f, avail.x - 24.0f));
-        const float barHeight = st.showReplace ? 76.0f : 42.0f;
-
         const ImVec2 origin = ImGui::GetCursorScreenPos();
-        const ImVec2 barPos(origin.x + avail.x - barWidth - 16.0f, origin.y + 8.0f);
+        ImDrawList *fg = ImGui::GetWindowDrawList();
+
+        // Match-density minimap rail along the right edge of the editor
+        if (!st.matches.empty() && st.animOpen > 0.05f) {
+            const int totalLines = std::max(1, static_cast<int>(editor.GetTextLines().size()));
+            const float railX = origin.x + avail.x - 5.0f;
+            const float railTop = origin.y + 6.0f;
+            const float railH = std::max(24.0f, avail.y - 12.0f);
+
+            fg->AddRectFilled(ImVec2(railX - 1.0f, railTop),
+                              ImVec2(railX + 3.0f, railTop + railH),
+                              IM_COL32(255, 255, 255, static_cast<int>(18.0f * st.animOpen)),
+                              2.0f);
+
+            for (int i = 0; i < static_cast<int>(st.matches.size()); ++i) {
+                const float frac = static_cast<float>(st.matches[i].line) / static_cast<float>(totalLines);
+                const float ty = railTop + std::clamp(frac, 0.0f, 1.0f) * railH;
+                const bool active = (i == st.currentIndex);
+                fg->AddRectFilled(ImVec2(railX - (active ? 3.0f : 1.0f), ty - 1.5f),
+                                  ImVec2(railX + 3.0f, ty + 1.5f),
+                                  active
+                                      ? ImGui::GetColorU32(accent(st.animOpen))
+                                      : IM_COL32(66, 150, 250, static_cast<int>(125.0f * st.animOpen)),
+                                  1.5f);
+            }
+        }
+
+        const float barWidth = std::min(450.0f, std::max(290.0f, avail.x - 28.0f));
+        const float barHeight = 42.0f + 34.0f * st.animReplace;
+
+        const float shakeOffset = (st.shakeTime > 0.0f)
+                                      ? std::sin(st.shakeTime * 58.0f) * 4.5f * (st.shakeTime / 0.28f)
+                                      : 0.0f;
+        const float slideY = (1.0f - st.animOpen) * -10.0f;
+
+        const ImVec2 barPos(origin.x + avail.x - barWidth - 18.0f + shakeOffset,
+                            origin.y + 8.0f + slideY);
+
+        // Soft ambient drop shadow beneath the floating bar
+        fg->AddRectFilled(ImVec2(barPos.x + 2.0f, barPos.y + 6.0f),
+                          ImVec2(barPos.x + barWidth + 2.0f, barPos.y + barHeight + 6.0f),
+                          IM_COL32(0, 0, 0, static_cast<int>(110.0f * st.animOpen)),
+                          10.0f);
+
+        const bool noResults = st.findBuf[0] != '\0' && st.matches.empty();
+        const bool flashed = ImGui::GetTime() < st.flashUntil;
+        const ImVec4 borderCol = flashed
+                                     ? ImVec4(0.28f, 0.86f, 0.62f, 0.75f * st.animOpen)
+                                     : noResults
+                                           ? ImVec4(0.95f, 0.42f, 0.45f, 0.65f * st.animOpen)
+                                           : ImVec4(1.0f, 1.0f, 1.0f, 0.16f * st.animOpen);
 
         ImGui::SetNextWindowPos(barPos, ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2(barWidth, barHeight), ImGuiCond_Always);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, st.animOpen);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 9.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 1.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 6.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 5.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(7.0f, 4.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(4.0f, 6.0f));
 
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.11f, 0.12f, 0.15f, 0.97f));
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 0.14f));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.10f, 0.11f, 0.15f, 0.98f));
+        ImGui::PushStyleColor(ImGuiCol_Border, borderCol);
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(1.0f, 1.0f, 1.0f, 0.06f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.09f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1.0f, 1.0f, 1.0f, 0.12f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.10f));
+        ImGui::PushStyleColor(ImGuiCol_FrameBgActive, ImVec4(1.0f, 1.0f, 1.0f, 0.14f));
 
         constexpr ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar
                                            | ImGuiWindowFlags_NoResize
@@ -117,10 +182,23 @@ public:
                                            | ImGuiWindowFlags_NoSavedSettings;
 
         if (ImGui::Begin("##KieselFindReplace", nullptr, flags)) {
+            ImDrawList *wdl = ImGui::GetWindowDrawList();
+            const ImVec2 wpos = ImGui::GetWindowPos();
+            const ImVec2 wsz = ImGui::GetWindowSize();
+
+            // Accent top hairline
+            const ImVec4 topAccent = flashed
+                                         ? ImVec4(0.28f, 0.86f, 0.62f, 0.9f)
+                                         : noResults
+                                               ? ImVec4(0.95f, 0.42f, 0.45f, 0.9f)
+                                               : accent(0.75f);
+            wdl->AddRectFilled(ImVec2(wpos.x + 9.0f, wpos.y),
+                               ImVec2(wpos.x + wsz.x - 9.0f, wpos.y + 2.0f),
+                               ImGui::GetColorU32(topAccent),
+                               1.5f);
+
             constexpr float kBtn = 24.0f;
 
-            // Expand/collapse replace row toggle
-            // Expand/collapse replace row toggle
             if (iconBtn(st.showReplace ? "v##ToggleReplace" : ">##ToggleReplace",
                         false,
                         "Toggle Replace",
@@ -129,9 +207,8 @@ public:
             }
             ImGui::SameLine();
 
-            // Find input
-            const float rightControlsWidth = 24.0f * 2 + 24.0f * 3 + 74.0f + 4.0f * 6;
-            const float inputWidth = std::max(110.0f, ImGui::GetContentRegionAvail().x - rightControlsWidth);
+            const float rightControlsWidth = kBtn * 5 + 78.0f + 4.0f * 6;
+            const float inputWidth = std::max(100.0f, ImGui::GetContentRegionAvail().x - rightControlsWidth);
 
             if (st.focusInput) {
                 ImGui::SetKeyboardFocusHere();
@@ -154,14 +231,16 @@ public:
 
             if (queryChanged) {
                 rebuildMatches(st, editor, true);
-                refocus(st); // selecting in the editor can take focus away
+                if (st.findBuf[0] != '\0' && st.matches.empty()) st.shakeTime = 0.28f;
+                refocus(st);
             } else if (editor.IsTextChanged()) {
-                rebuildMatches(st, editor, false); // the document was edited
+                rebuildMatches(st, editor, false);
             }
 
             if (enterPressed) {
                 stepMatch(st, editor, ImGui::GetIO().KeyShift ? -1 : +1);
-                refocus(st); // Enter deactivates the input
+                if (st.matches.empty()) st.shakeTime = 0.28f;
+                refocus(st);
             }
 
             ImGui::SameLine();
@@ -176,10 +255,12 @@ public:
                 rebuildMatches(st, editor, true);
             }
 
-            // Match counter ("2 of 9" / "No results")
+            // Match counter / flash badge
             ImGui::SameLine();
             char countLabel[32];
-            if (st.findBuf[0] == '\0') {
+            if (flashed && st.lastReplacedCount > 0) {
+                std::snprintf(countLabel, sizeof(countLabel), "Replaced %d", st.lastReplacedCount);
+            } else if (st.findBuf[0] == '\0') {
                 std::snprintf(countLabel, sizeof(countLabel), " ");
             } else if (st.matches.empty()) {
                 std::snprintf(countLabel, sizeof(countLabel), "No results");
@@ -191,9 +272,11 @@ public:
                               static_cast<int>(st.matches.size()));
             }
             ImGui::PushStyleColor(ImGuiCol_Text,
-                                  st.matches.empty() && st.findBuf[0] != '\0'
-                                      ? ImVec4(0.95f, 0.42f, 0.42f, 1.0f)
-                                      : ImVec4(1.0f, 1.0f, 1.0f, 0.62f));
+                                  flashed
+                                      ? ImVec4(0.28f, 0.86f, 0.62f, 1.0f)
+                                      : noResults
+                                            ? ImVec4(0.95f, 0.42f, 0.45f, 1.0f)
+                                            : ImVec4(1.0f, 1.0f, 1.0f, 0.68f));
             ImGui::Text("%-10s", countLabel);
             ImGui::PopStyleColor();
 
@@ -213,13 +296,15 @@ public:
                 st.open = false;
             }
 
-            // Replace row
-            if (st.showReplace) {
-                ImGui::Dummy(ImVec2(kBtn, kBtn)); // align under Find input
+            // Replace row (fades in with expand)
+            if (st.showReplace && st.animReplace > 0.25f) {
+                ImGui::PushStyleVar(ImGuiStyleVar_Alpha,
+                                    ImGui::GetStyle().Alpha * std::clamp((st.animReplace - 0.25f) / 0.75f, 0.0f, 1.0f));
+                ImGui::Dummy(ImVec2(kBtn, kBtn));
                 ImGui::SameLine();
 
-                const float replaceButtonsWidth = 28.0f * 2 + 4.0f * 2;
-                const float replaceInputWidth = std::max(110.0f,
+                const float replaceButtonsWidth = 34.0f * 2 + 4.0f * 2;
+                const float replaceInputWidth = std::max(100.0f,
                                                          ImGui::GetContentRegionAvail().x - replaceButtonsWidth);
 
                 ImGui::SetNextItemWidth(replaceInputWidth);
@@ -232,34 +317,40 @@ public:
 
                 ImGui::SameLine();
                 ImGui::BeginDisabled(st.matches.empty() || st.currentIndex < 0);
-                if (iconBtn("->##ReplaceOne", false, "Replace Current", 28.0f) || replaceEnter) {
+                if (iconBtn("->##ReplaceOne", false, "Replace Current", 34.0f) || replaceEnter) {
                     replaceCurrent(st, editor);
                 }
                 ImGui::SameLine();
-                if (iconBtn("All", false, "Replace All", 28.0f)) {
+                if (iconBtn("All", false, "Replace All", 34.0f)) {
                     replaceAll(st, editor);
                 }
                 ImGui::EndDisabled();
+                ImGui::PopStyleVar();
             }
         }
         ImGui::End();
 
         ImGui::PopStyleColor(5);
-        ImGui::PopStyleVar(6);
+        ImGui::PopStyleVar(7);
     }
 
 private:
-    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
+    static ImVec4 accent(float a = 1.0f) { return {0.26f, 0.59f, 0.98f, a}; }
+
+    static float glide(float now, float to, float speed) {
+        const float dt = std::min(ImGui::GetIO().DeltaTime, 0.05f);
+        return now + (to - now) * (1.0f - std::exp(-speed * dt));
+    }
 
     static bool iconBtn(const char *label, bool active, const char *tooltip, float width) {
         ImGui::PushStyleColor(ImGuiCol_Button,
                               active
                                   ? ImVec4(0.26f, 0.59f, 0.98f, 0.24f)
                                   : ImVec4(1.0f, 1.0f, 1.0f, 0.04f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.11f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 1.0f, 1.0f, 0.16f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(1.0f, 1.0f, 1.0f, 0.12f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(1.0f, 1.0f, 1.0f, 0.18f));
         ImGui::PushStyleColor(ImGuiCol_Text,
-                              active ? accent() : ImVec4(1.0f, 1.0f, 1.0f, 0.85f));
+                              active ? accent() : ImVec4(1.0f, 1.0f, 1.0f, 0.86f));
 
         const bool clicked = ImGui::Button(label, ImVec2(width, 24.0f));
         if (ImGui::IsItemHovered())
@@ -287,7 +378,6 @@ private:
         return 0;
     }
 
-    // Byte offset -> editor column (tabs expand, a UTF-8 character is one column)
     static int advanceColumn(const std::string &line, std::size_t from, std::size_t to, int col, int tab) {
         for (std::size_t i = from; i < to; ++i) {
             const auto c = static_cast<unsigned char>(line[i]);
@@ -300,7 +390,6 @@ private:
     }
 
     static void rebuildMatches(State &st, TextEditor &editor, bool select) {
-        // Anchor on the current match so typing more letters does not skip ahead
         const auto cur = editor.GetCursorPosition();
         int anchorLine = cur.mLine;
         int anchorCol = cur.mColumn;
@@ -331,7 +420,7 @@ private:
         const auto lines = editor.GetTextLines();
         for (int r = 0; r < static_cast<int>(lines.size()); ++r) {
             const std::string &line = lines[r];
-            std::size_t done = 0; // columns are counted once per line
+            std::size_t done = 0;
             int col = 0;
             auto it = line.begin();
             while ((it = std::search(it, line.end(), needle.begin(), needle.end(), same)) != line.end()) {
@@ -355,7 +444,7 @@ private:
         if (st.matches.empty())
             return;
 
-        st.currentIndex = 0; // wrap to the top if nothing follows the anchor
+        st.currentIndex = 0;
         for (int i = 0; i < static_cast<int>(st.matches.size()); ++i) {
             const auto &m = st.matches[i];
             if (m.line > anchorLine || (m.line == anchorLine && m.visEnd >= anchorCol)) {
@@ -387,7 +476,6 @@ private:
     }
 
     static void replaceCurrent(State &st, TextEditor &editor) {
-        // Refresh first so stale offsets are never written into the document
         rebuildMatches(st, editor, false);
         if (st.currentIndex < 0)
             return;
@@ -399,9 +487,10 @@ private:
 
         lines[m.line].replace(m.colStart, m.colEnd - m.colStart, st.replaceBuf);
         editor.SetTextLines(lines);
+        st.lastReplacedCount = 1;
+        st.flashUntil = ImGui::GetTime() + 0.8;
         rebuildMatches(st, editor, false);
 
-        // Continue after the inserted text, even if it contains the query
         const int after = m.colStart + static_cast<int>(std::strlen(st.replaceBuf));
         st.currentIndex = st.matches.empty() ? -1 : 0;
         for (int i = 0; i < static_cast<int>(st.matches.size()); ++i) {
@@ -419,15 +508,17 @@ private:
         if (st.matches.empty())
             return;
 
+        const int count = static_cast<int>(st.matches.size());
         auto lines = editor.GetTextLines();
-        // Iterate in reverse so column offsets on the same line stay valid
-        for (int i = static_cast<int>(st.matches.size()) - 1; i >= 0; --i) {
+        for (int i = count - 1; i >= 0; --i) {
             const auto &m = st.matches[i];
             if (m.line >= 0 && m.line < static_cast<int>(lines.size())) {
                 lines[m.line].replace(m.colStart, m.colEnd - m.colStart, st.replaceBuf);
             }
         }
         editor.SetTextLines(lines);
+        st.lastReplacedCount = count;
+        st.flashUntil = ImGui::GetTime() + 1.1;
         rebuildMatches(st, editor, true);
     }
 };

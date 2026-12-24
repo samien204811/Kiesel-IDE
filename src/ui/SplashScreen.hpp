@@ -10,7 +10,9 @@
 #if defined(__APPLE__)
 #include <AudioToolbox/AudioToolbox.h>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstring>
 #include <thread>
 #include <vector>
 #endif
@@ -63,7 +65,7 @@ namespace SplashScreen {
                     for (size_t i = i0; i < i1; ++i) {
                         const double t = (i - i0) / kSampleRate;
                         const double env = std::min(1.0, t / attack) * std::exp(-t * decay)
-                                           * std::min(1.0, (dur - t) / 0.05);
+                                           - std::min(1.0, (dur - t) / 0.05);
                         samples[i] += static_cast<float>(amp * env * std::sin(kTwoPi * freq * t));
                     }
                 };
@@ -182,13 +184,15 @@ namespace SplashScreen {
         const float out = ImClamp((duration - t) / 0.35f, 0.0f, 1.0f);
         const ImVec2 display = ImGui::GetIO().DisplaySize;
 
+        // Swatch from earlier: #17191C (dark slate/charcoal)
+        constexpr int kBgR = 23, kBgG = 25, kBgB = 28;
 
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(display);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(4, 7, 22, 255));
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, IM_COL32(kBgR, kBgG, kBgB, 255));
         ImGui::Begin("KieselSplash", nullptr,
                      ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNavFocus);
@@ -199,14 +203,27 @@ namespace SplashScreen {
         const float cy = display.y * 0.5f;
         const ImVec2 core(cx, cy - 75.0f * s);
 
+        // Multi-color slate-to-indigo wash anchored on #17191C
         draw->AddRectFilledMultiColor(ImVec2(0, 0), display,
-                                      IM_COL32(4, 7, 22, 255), IM_COL32(8, 16, 48, 255),
-                                      IM_COL32(14, 28, 82, 255), IM_COL32(4, 7, 22, 255));
+                                      IM_COL32(kBgR, kBgG, kBgB, 255),
+                                      IM_COL32(28, 34, 52, 255),
+                                      IM_COL32(34, 44, 72, 255),
+                                      IM_COL32(kBgR, kBgG, kBgB, 255));
+
+        // Ambient twinkling micro-stars in the background
+        for (int i = 0; i < 36; ++i) {
+            const float seed = std::fmod(i * 0.618034f, 1.0f);
+            const float sx = std::fmod(seed * 1973.0f, display.x);
+            const float sy = std::fmod(seed * 1301.0f, display.y);
+            const float tw = 0.35f + 0.65f * (0.5f + 0.5f * std::sin(t * 2.2f + i * 1.7f));
+            draw->AddCircleFilled(ImVec2(sx, sy), (0.8f + seed * 1.4f) * s,
+                                  rgba(175, 205, 255, 0.25f * tw * out));
+        }
 
         // Breathing royal-blue glow
         const float glow = ease(t, 0.0f, 1.4f) * out * (1.0f + 0.08f * std::sin(t * 3.0f));
         for (int i = 30; i > 0; --i)
-            draw->AddCircleFilled(core, 8.0f * i * s, rgba(65, 105, 225, 0.014f * glow), 64);
+            draw->AddCircleFilled(core, 8.0f * i * s, rgba(65, 105, 225, 0.016f * glow), 64);
 
         // Shards spiral inwards and vanish into the crystal
         for (int i = 0; i < 90; ++i) {
@@ -221,13 +238,18 @@ namespace SplashScreen {
             draw->AddLine(tail, p, rgba(120, 165, 255, a), 1.5f * s);
         }
 
-        // Shockwave when the crystal locks together
+        // Shockwave + crisp lock-in flash at t = 1.25s
         const float wave = ease(t, 1.25f, 0.9f);
-        if (t > 1.25f)
+        if (t > 1.25f) {
             draw->AddCircle(core, (50.0f + 280.0f * wave) * s,
                             rgba(130, 175, 255, (1.0f - wave) * out), 96, 2.0f * s);
+            const float flash = std::max(0.0f, 1.0f - (t - 1.25f) / 0.22f);
+            if (flash > 0.0f)
+                draw->AddCircleFilled(core, 95.0f * s * (1.0f + (1.0f - flash) * 0.6f),
+                                      rgba(195, 220, 255, flash * 0.26f * out), 48);
+        }
 
-        // Your infinity ribbon traces itself
+        // Infinity ribbon traces itself
         constexpr int kN = 256;
         constexpr float kSpan = 0.64f;
         static const auto strandA = ::detail::buildStrand(0, kN, kSpan, 1.35f);
@@ -247,13 +269,13 @@ namespace SplashScreen {
                 const ImVec2 p(core.x + q.x * unit, core.y + q.y * unit);
                 const float w = ::detail::ribbonWidth(q.x, kSpan, 0.040f, 0.078f) * unit;
                 if (halo) {
-                    draw->AddCircleFilled(p, w + 0.028f * unit, rgba(14, 26, 74, out), 20);
+                    draw->AddCircleFilled(p, w + 0.028f * unit, rgba(kBgR, kBgG, kBgB + 12, out), 20);
                     continue;
                 }
                 const float T = 0.5f * which + 0.5f * i / kN;
                 const float k = 0.5f + 0.5f * std::sin(6.2831853f * T);
                 const float d = (q.x - sweep) / 0.13f;
-                const float shine = std::exp(-d * d) * 0.8f;
+                const float shine = std::exp(-d * d) * 0.85f;
                 const auto mix = [&](float a, float b) {
                     const float c = a + (b - a) * k;
                     return static_cast<int>(c + (255.0f - c) * shine);
@@ -269,18 +291,24 @@ namespace SplashScreen {
         const float a = ease(t, 1.35f, 0.7f);
         const float textSweep = cx + (t - 2.1f) * 420.0f * s;
         detail::tracked(draw, face, 58.0f * s, ImVec2(cx, cy + (28.0f + (1 - a) * 14.0f) * s),
-                        (14.0f + (1 - a) * 18.0f) * s, "KIESEL", 190, 210, 255, a * out, textSweep);
+                        (14.0f + (1 - a) * 18.0f) * s, "KIESEL", 205, 222, 255, a * out, textSweep);
         detail::tracked(draw, ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(cx, cy + 104.0f * s),
-                        3.0f * s, "QUARTZ DEVELOPMENT ENVIRONMENT", 100, 140, 240,
+                        3.0f * s, "QUARTZ DEVELOPMENT ENVIRONMENT", 125, 160, 245,
                         ease(t, 1.7f, 0.7f) * out, -10000.0f);
 
         const float progress = ImClamp(t / (duration - 0.35f), 0.0f, 1.0f);
         const float half = 110.0f * s, y = cy + 152.0f * s;
         const ImVec2 head(cx - half + 2.0f * half * progress, y);
-        draw->AddLine(ImVec2(cx - half, y), ImVec2(cx + half, y), rgba(65, 105, 225, 0.22f * out), 2.0f);
-        draw->AddLine(ImVec2(cx - half, y), head, rgba(65, 105, 225, out), 2.0f);
+        draw->AddLine(ImVec2(cx - half, y), ImVec2(cx + half, y), rgba(65, 105, 225, 0.24f * out), 2.0f);
+        draw->AddLine(ImVec2(cx - half, y), head, rgba(95, 155, 255, out), 2.5f);
         for (int i = 4; i > 0; --i)
-            draw->AddCircleFilled(head, i * 2.0f * s, rgba(150, 190, 255, 0.18f * out));
+            draw->AddCircleFilled(head, i * 2.2f * s, rgba(165, 205, 255, 0.20f * out));
+
+        char pct[16];
+        std::snprintf(pct, sizeof(pct), "%d%%", static_cast<int>(progress * 100.0f));
+        const ImVec2 pctSz = ImGui::CalcTextSize(pct);
+        draw->AddText(ImVec2(cx - pctSz.x * 0.5f, y + 12.0f * s),
+                      rgba(155, 180, 230, 0.75f * out), pct);
 
         ImGui::End();
         ImGui::PopStyleColor();
