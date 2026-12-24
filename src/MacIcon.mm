@@ -2,25 +2,53 @@
 #include <cstdint>
 #include <cstring>
 
-void setMacDockIconRGBA(const uint8_t *rgba, int width, int height)
-{
-    @autoreleasepool {
-        NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
-            initWithBitmapDataPlanes:nil
-                          pixelsWide:width
-                          pixelsHigh:height
-                       bitsPerSample:8
-                     samplesPerPixel:4
-                            hasAlpha:YES
-                            isPlanar:NO
-                      colorSpaceName:NSCalibratedRGBColorSpace
-                         bytesPerRow:width * 4
-                        bitsPerPixel:32];
+void setMacDockIconRGBA(const uint8_t *rgba, int width, int height) {
+    if (!rgba || width <= 0 || height <= 0)
+        return;
 
-        std::memcpy([rep bitmapData], rgba, static_cast<size_t>(width) * height * 4);
+    @ autoreleasepool{
+        const size_t bytesPerRow = static_cast<size_t>(width) * 4;
+        const size_t byteCount = bytesPerRow * static_cast<size_t>(height);
 
-        NSImage *image = [[NSImage alloc] initWithSize:NSMakeSize(width, height)];
-        [image addRepresentation:rep];
-        [NSApp setApplicationIconImage:image];
+        // Copy into an Obj-C-owned buffer so CGDataProvider doesn't dangle if rgba mutates.
+        NSMutableData * data = [NSMutableData dataWithBytes:rgba length:byteCount];
+        CGDataProviderRef provider = CGDataProviderCreateWithCFData((__bridge CFDataRef)data);
+        if (!provider)
+            return;
+
+        CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+        CGImageRef cgImage = CGImageCreate(
+                       static_cast<size_t>(width),
+                       static_cast<size_t>(height),
+                       8,
+                       32,
+                       bytesPerRow,
+                       colorSpace,
+                       kCGBitmapByteOrder32Big | kCGImageAlphaLast,
+                       provider,
+                       nullptr,
+                       false,
+                       kCGRenderingIntentDefault);
+
+        CGDataProviderRelease(provider);
+        CGColorSpaceRelease(colorSpace);
+
+        if (!cgImage)
+            return;
+
+        NSImage * image = [[NSImage alloc] initWithCGImage:cgImage
+        size:NSMakeSize(width, height)];
+        CGImageRelease(cgImage);
+
+        if ([NSThread isMainThread]) {
+            [NSApp setApplicationIconImage:image];
+
+        }else {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                               [NSApp setApplicationIconImage:image];
+
+                           });
+
+        }
     }
 }
