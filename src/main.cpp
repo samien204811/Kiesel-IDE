@@ -5,6 +5,7 @@
 #include "imgui_impl_opengl3.h"
 #include "ui/ToolbarPanel.hpp"
 #include "ui/SplashScreen.hpp"
+#include "ui/KieselTheme.hpp"
 
 #include "AIFSLanguage.hpp"
 #include "AppIcon.hpp"
@@ -32,6 +33,9 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+
+#define STB_IMAGE_IMPLEMENTATION
+#include "ui/stb_image.h"
 
 namespace fs = std::filesystem;
 
@@ -554,7 +558,7 @@ int main() {
 
     io.ConfigMacOSXBehaviors = true;
 
-    ImGui::StyleColorsDark();
+    kiesel::ui::applyTheme();
 
     namespace fs = std::filesystem;
 
@@ -712,45 +716,7 @@ int main() {
 
     fs::path lastLanguageFile = state.currentFile;
 
-    TextEditor::Palette github = TextEditor::GetDarkPalette();
-
-    github[(int) TextEditor::PaletteIndex::Default] = IM_COL32(230, 237, 243, 255);
-
-    github[(int) TextEditor::PaletteIndex::Keyword] = IM_COL32(255, 123, 114, 255);
-
-    github[(int) TextEditor::PaletteIndex::PreprocIdentifier] = IM_COL32(255, 166, 87, 255);
-
-    github[(int) TextEditor::PaletteIndex::Number] = IM_COL32(121, 160, 255, 255);
-
-    github[(int) TextEditor::PaletteIndex::KnownIdentifier] = IM_COL32(86, 212, 221, 255);
-
-    github[(int) TextEditor::PaletteIndex::String] = IM_COL32(165, 214, 255, 255);
-
-    github[(int) TextEditor::PaletteIndex::CharLiteral] = IM_COL32(165, 214, 255, 255);
-
-    github[(int) TextEditor::PaletteIndex::Comment] = IM_COL32(139, 148, 158, 255);
-
-    github[(int) TextEditor::PaletteIndex::MultiLineComment] = IM_COL32(139, 148, 158, 255);
-
-    github[(int) TextEditor::PaletteIndex::Identifier] = IM_COL32(230, 237, 243, 255);
-
-    github[(int) TextEditor::PaletteIndex::Preprocessor] = IM_COL32(255, 166, 87, 255);
-
-    github[(int) TextEditor::PaletteIndex::Punctuation] = IM_COL32(230, 237, 243, 255);
-
-    github[(int) TextEditor::PaletteIndex::Background] = IM_COL32(13, 17, 23, 255);
-
-    github[(int) TextEditor::PaletteIndex::Cursor] = IM_COL32(230, 237, 243, 255);
-
-    github[(int) TextEditor::PaletteIndex::Selection] = IM_COL32(56, 95, 140, 128);
-
-    github[(int) TextEditor::PaletteIndex::LineNumber] = IM_COL32(110, 118, 129, 255);
-
-    github[(int) TextEditor::PaletteIndex::CurrentLineFill] = IM_COL32(22, 27, 34, 255);
-
-    github[(int) TextEditor::PaletteIndex::CurrentLineFillInactive] = IM_COL32(22, 27, 34, 255);
-
-    editor.SetPalette(github);
+    kiesel::ui::applyEditorPalette(editor);
 
     if (!state.currentFile.empty()) {
         editor.SetText(FileManager::readFile(state.currentFile));
@@ -844,82 +810,7 @@ int main() {
         // ----------------------------------------------------
 
         if (state.showActivityBar) {
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 8.0f));
-            ImGui::BeginChild("ActivityBar", ImVec2(48.0f, 0.0f), false);
-            ImGui::PopStyleVar();
-
-            const char *icons[] = {
-                "\xef\x81\xbc", // Explorer
-                "\xef\x80\x82", // Search
-                "\xef\x84\xa6", // Source Control
-                "\xef\x86\x88" // Debug
-            };
-
-            const char *tooltips[] = {"Explorer", "Search", "Source Control", "Run and Debug"};
-
-            const AppState::SidebarView views[] = {
-                AppState::SidebarView::Explorer,
-                AppState::SidebarView::Search,
-                AppState::SidebarView::SourceControl,
-                AppState::SidebarView::Debug
-            };
-
-            for (int i = 0; i < 4; ++i) {
-                const bool active = state.activeSidebar == views[i];
-
-                const float buttonSize = 42.0f;
-                const float x = (ImGui::GetWindowWidth() - buttonSize) * 0.5f;
-
-                ImGui::SetCursorPosX(x);
-
-                const ImVec2 pos = ImGui::GetCursorScreenPos();
-                const float height = 42.0f;
-
-                ImGui::PushID(i);
-
-                ImGui::InvisibleButton("ActivityButton", ImVec2(buttonSize, height));
-
-                const bool hovered = ImGui::IsItemHovered();
-
-                if (ImGui::IsItemClicked()) {
-                    state.activeSidebar = views[i];
-                    state.showSidebar = true;
-                }
-
-                ImDrawList *draw = ImGui::GetWindowDrawList();
-
-                if (active || hovered) {
-                    draw->AddRectFilled(pos,
-                                        ImVec2(pos.x + buttonSize, pos.y + height),
-                                        active
-                                            ? IM_COL32(35, 54, 76, 255)
-                                            : IM_COL32(40, 45, 55, 180),
-                                        7.0f);
-                }
-
-                if (active) {
-                    draw->AddRectFilled(ImVec2(pos.x, pos.y + 9.0f),
-                                        ImVec2(pos.x + 3.0f, pos.y + height - 9.0f),
-                                        IM_COL32(80, 165, 245, 255),
-                                        2.0f);
-                }
-
-                const ImVec2 textSize = ImGui::CalcTextSize(icons[i]);
-
-                const ImVec2 textPos(pos.x + (buttonSize - textSize.x) * 0.5f,
-                                     pos.y + (height - textSize.y) * 0.5f);
-
-                draw->AddText(textPos,
-                              active ? IM_COL32(235, 240, 250, 255) : IM_COL32(155, 165, 180, 255),
-                              icons[i]);
-
-                if (hovered)
-                    ImGui::SetTooltip("%s", tooltips[i]);
-
-                ImGui::PopID();
-            }
-
-            ImGui::EndChild();
+            kiesel::ui::activityBar(state);
             ImGui::SameLine(0.0f, 0.0f);
         }
 
@@ -932,18 +823,9 @@ int main() {
 
             ImGui::SameLine(0.0f, 0.0f);
 
-            // Resizable sidebar divider
-            ImGui::InvisibleButton("SidebarResize", ImVec2(5.0f, totalHeight));
-
-            if (ImGui::IsItemActive()) {
-                state.sidebarWidth += ImGui::GetIO().MouseDelta.x;
-
-                state.sidebarWidth = std::clamp(state.sidebarWidth, 150.0f, 450.0f);
-            }
-
-            if (ImGui::IsItemHovered() || ImGui::IsItemActive()) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-            }
+            state.sidebarWidth = std::clamp(state.sidebarWidth
+                                            + kiesel::ui::splitter("SidebarResize", ImVec2(5.0f, totalHeight), true),
+                                            150.0f, 450.0f);
 
             ImGui::SameLine(0.0f, 0.0f);
         }
@@ -987,39 +869,7 @@ int main() {
                           false,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
-        if (ImGui::BeginTabBar("MainWorkspaceTabBar")) {
-            const ImGuiTabItemFlags editorFlags = (state.activeWorkspaceView
-                                                   == AppState::WorkspaceView::Editor)
-                                                      ? ImGuiTabItemFlags_SetSelected
-                                                      : ImGuiTabItemFlags_None;
-
-            const ImGuiTabItemFlags vizFlags = (state.activeWorkspaceView
-                                                == AppState::WorkspaceView::AIFSVisualizer)
-                                                   ? ImGuiTabItemFlags_SetSelected
-                                                   : ImGuiTabItemFlags_None;
-
-            // Only force SetSelected on the frame where state changed externally
-            static AppState::WorkspaceView lastSyncedView = state.activeWorkspaceView;
-            const bool externalChange = (state.activeWorkspaceView != lastSyncedView);
-
-            if (ImGui::BeginTabItem("  Quartz Editor  ",
-                                    nullptr,
-                                    externalChange ? editorFlags : ImGuiTabItemFlags_None)) {
-                state.activeWorkspaceView = AppState::WorkspaceView::Editor;
-                ImGui::EndTabItem();
-            }
-
-            if (ImGui::BeginTabItem("  AIFS Visualizer  ",
-                                    nullptr,
-                                    externalChange ? vizFlags : ImGuiTabItemFlags_None)) {
-                state.activeWorkspaceView = AppState::WorkspaceView::AIFSVisualizer;
-                ImGui::EndTabItem();
-            }
-
-            lastSyncedView = state.activeWorkspaceView;
-
-            ImGui::EndTabBar();
-        }
+        kiesel::ui::workspaceTabs(state);
 
         ImGui::EndChild();
         ImGui::PopStyleVar();
@@ -1069,42 +919,8 @@ int main() {
         // ----------------------------------------------------
 
         if (state.showBottomPanel) {
-            ImGui::InvisibleButton("ConsoleResizeSplitter", ImVec2(-1.0f, splitterHeight));
-
-            const bool hovered = ImGui::IsItemHovered();
-            const bool active = ImGui::IsItemActive();
-
-            if (active) {
-                // Dragging down reduces console height.
-                state.bottomPanelHeight -= ImGui::GetIO().MouseDelta.y;
-
-                state.bottomPanelHeight = std::clamp(state.bottomPanelHeight,
-                                                     minimumConsoleHeight,
-                                                     std::max(minimumConsoleHeight,
-                                                              workspaceHeight - minimumEditorHeight
-                                                              - splitterHeight));
-            }
-
-            ImDrawList *draw = ImGui::GetWindowDrawList();
-
-            const ImVec2 min = ImGui::GetItemRectMin();
-            const ImVec2 max = ImGui::GetItemRectMax();
-
-            const ImU32 splitterColor = active
-                                            ? IM_COL32(80, 165, 245, 255)
-                                            : hovered
-                                                  ? IM_COL32(100, 145, 190, 220)
-                                                  : IM_COL32(55, 65, 80, 180);
-
-            // Horizontal divider.
-            draw->AddRectFilled(ImVec2(min.x, min.y + 2.0f),
-                                ImVec2(max.x, max.y - 2.0f),
-                                splitterColor,
-                                2.0f);
-
-            if (hovered || active) {
-                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-            }
+            state.bottomPanelHeight -= kiesel::ui::splitter("ConsoleResizeSplitter",
+                                                            ImVec2(-1.0f, splitterHeight), false);
 
             // Console
             ConsolePanel::render(state, window);
