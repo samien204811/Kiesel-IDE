@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -38,7 +39,7 @@ public:
             dirty = false;
         }
 
-        constexpr float statusBarHeight = 29.0f;
+        constexpr float statusBarHeight = 32.0f;
         constexpr float headerBarHeight = 30.0f;
         height = std::max(height, statusBarHeight + headerBarHeight + 48.0f);
 
@@ -67,7 +68,6 @@ public:
         const ImVec2 hMin = ImGui::GetWindowPos();
         const ImVec2 hMax = ImVec2(hMin.x + ImGui::GetWindowWidth(), hMin.y + headerBarHeight);
 
-        // Subtle top accent hairline when dirty or freshly saved
         if (savedFlash) {
             hdrDl->AddRectFilled(ImVec2(hMin.x, hMin.y), ImVec2(hMax.x, hMin.y + 2.0f),
                                  IM_COL32(66, 214, 152, 220));
@@ -153,7 +153,7 @@ public:
         // =================================================
 
         const bool hasTrace = xrayState.enabled && xrayState.hasResult && !xrayState.result.trace.empty();
-        const float waveformHeight = (hasTrace && showWaveformStrip) ? 58.0f : 0.0f;
+        const float waveformHeight = (hasTrace && showWaveformStrip) ? 62.0f : 0.0f;
 
         ImGui::BeginChild("EditorSurface",
                           ImVec2(0, -(statusBarHeight + waveformHeight)),
@@ -229,7 +229,6 @@ public:
 
         const bool keyboardWasEnabled = editor.IsHandleKeyboardInputsEnabled();
 
-        // Reset X-Ray state when switching files
         static std::filesystem::path lastXRayFile;
         if (state.currentFile != lastXRayFile) {
             lastXRayFile = state.currentFile;
@@ -485,23 +484,33 @@ public:
         }
 
         // =================================================
-        // EDITOR STATUS BAR (STICKY FOOTER)
+        // EDITOR STATUS BAR (SPICIER STICKY FOOTER)
         // =================================================
 
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 0.0f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 0.0f));
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(23, 25, 28, 252));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(18, 20, 26, 254));
         ImGui::BeginChild("EditorStatusBar", ImVec2(0, statusBarHeight), false, kStickyFlags);
         ImGui::PopStyleColor();
         ImGui::PopStyleVar(2);
 
         ImDrawList *dl = ImGui::GetWindowDrawList();
         const ImVec2 barMin = ImGui::GetWindowPos();
-        const ImVec2 barMax = ImVec2(barMin.x + ImGui::GetWindowWidth(), barMin.y + statusBarHeight);
-        dl->AddLine(ImVec2(barMin.x, barMin.y),
-                    ImVec2(barMax.x, barMin.y),
-                    IM_COL32(255, 255, 255, 20),
-                    1.0f);
+        const float barW = ImGui::GetWindowWidth();
+        const ImVec2 barMax = ImVec2(barMin.x + barW, barMin.y + statusBarHeight);
+
+        // Animated neon/prism top edge when X-Ray is live; subtle slate otherwise
+        if (xrayState.enabled) {
+            const float shift = std::fmod(now * 90.0f, std::max(1.0f, barW));
+            const ImU32 cA = xrayState.stale ? IM_COL32(255, 162, 54, 230) : IM_COL32(72, 214, 255, 235);
+            const ImU32 cB = xrayState.stale ? IM_COL32(255, 86, 122, 210) : IM_COL32(168, 92, 255, 235);
+            dl->AddRectFilledMultiColor(barMin, ImVec2(barMax.x, barMin.y + 2.0f), cA, cB, cB, cA);
+            const float scanX = barMin.x + shift;
+            dl->AddRectFilled(ImVec2(scanX - 24.0f, barMin.y), ImVec2(scanX + 24.0f, barMin.y + 2.0f),
+                              IM_COL32(255, 255, 255, 95), 1.0f);
+        } else {
+            dl->AddLine(barMin, ImVec2(barMax.x, barMin.y), IM_COL32(255, 255, 255, 24), 1.0f);
+        }
 
         const float textY = (statusBarHeight - ImGui::GetTextLineHeight()) * 0.5f;
         ImGui::SetCursorPos(ImVec2(12.0f, textY));
@@ -520,7 +529,7 @@ public:
         ImGui::SameLine();
         ImGui::SetCursorPosY(textY);
         const auto cursor = editor.GetCursorPosition();
-        EditorFx::position(dl, barMin, ImGui::GetWindowWidth(), cursor.mLine, editor.GetTotalLines());
+        EditorFx::position(dl, barMin, barW, cursor.mLine, editor.GetTotalLines());
         ImGui::TextDisabled("Ln %d, Col %d", cursor.mLine + 1, cursor.mColumn + 1);
 
         if (editor.HasSelection()) {
@@ -538,18 +547,18 @@ public:
         ImGui::SetCursorPosY(textY);
         ImGui::TextDisabled("%d lines", editor.GetTotalLines());
 
-        ImGui::SameLine(0.0f, 16.0f);
-        ImGui::SetCursorPosY(textY - 4.0f);
+        ImGui::SameLine(0.0f, 14.0f);
+        ImGui::SetCursorPosY(textY - 5.0f);
 
         const bool on = xrayState.enabled;
         const char *icon = on ? "\xef\x81\xae" : "\xef\x81\xb0";
         const char *label = on ? "X-RAY LIVE" : "X-Ray";
         const std::string pillText = std::string(icon) + "  " + label;
 
-        const ImVec2 pillPad(10.0f, 3.0f);
+        const ImVec2 pillPad(11.0f, 3.0f);
         const ImVec2 textSz = ImGui::CalcTextSize(pillText.c_str());
-        const ImVec2 pillSize(textSz.x + pillPad.x * 2.0f + (on ? 12.0f : 0.0f),
-                              std::max(19.0f, textSz.y + pillPad.y * 2.0f));
+        const ImVec2 pillSize(textSz.x + pillPad.x * 2.0f + (on ? 14.0f : 0.0f),
+                              std::max(22.0f, textSz.y + pillPad.y * 2.0f));
 
         const ImVec2 p0 = ImGui::GetCursorScreenPos();
         const ImVec2 p1(p0.x + pillSize.x, p0.y + pillSize.y);
@@ -562,9 +571,7 @@ public:
         }
 
         const bool hovered = ImGui::IsItemHovered();
-        const float pulse = on
-                                ? (0.5f + 0.5f * std::sin(now * 6.0f))
-                                : 0.0f;
+        const float pulse = on ? (0.5f + 0.5f * std::sin(now * 7.5f)) : 0.0f;
 
         ImDrawList *pillDraw = ImGui::GetWindowDrawList();
         pillDraw->PushClipRect(p0, p1, true);
@@ -573,52 +580,56 @@ public:
             if (xrayState.stale) {
                 pillDraw->AddRectFilledMultiColor(
                     p0, p1,
-                    IM_COL32(140, 88, 22, 255),
-                    IM_COL32(198, 128, 34, 255),
-                    IM_COL32(168, 106, 26, 255),
-                    IM_COL32(120, 74, 18, 255));
+                    IM_COL32(196, 84, 34, 255),
+                    IM_COL32(242, 142, 42, 255),
+                    IM_COL32(216, 98, 66, 255),
+                    IM_COL32(142, 56, 28, 255));
             } else {
                 pillDraw->AddRectFilledMultiColor(
                     p0, p1,
-                    IM_COL32(42, 92, 225, 255),
-                    IM_COL32(78, 138, 255, 255),
-                    IM_COL32(56, 108, 240, 255),
-                    IM_COL32(30, 66, 185, 255));
+                    IM_COL32(46, 118, 255, 255),
+                    IM_COL32(154, 82, 255, 255),
+                    IM_COL32(82, 214, 255, 255),
+                    IM_COL32(34, 72, 210, 255));
             }
         } else {
             pillDraw->AddRectFilled(
                 p0, p1,
-                hovered ? IM_COL32(36, 46, 68, 255) : IM_COL32(28, 31, 36, 255),
+                hovered ? IM_COL32(46, 52, 74, 255) : IM_COL32(28, 31, 38, 255),
                 radius);
         }
 
         const ImVec2 txtPos(p0.x + pillPad.x, p0.y + (pillSize.y - textSz.y) * 0.5f);
         pillDraw->AddText(txtPos,
-                          on ? IM_COL32(245, 250, 255, 255) : IM_COL32(175, 190, 215, 235),
+                          on ? IM_COL32(250, 252, 255, 255) : IM_COL32(182, 196, 224, 240),
                           pillText.c_str());
 
         if (on) {
-            const float r = 3.2f + 1.1f * pulse;
+            const float r = 3.4f + 1.4f * pulse;
             const ImVec2 dotCenter(p1.x - pillPad.x * 0.75f, (p0.y + p1.y) * 0.5f);
+            pillDraw->AddCircleFilled(dotCenter, r + 2.0f,
+                                      xrayState.stale
+                                          ? IM_COL32(255, 195, 90, 85)
+                                          : IM_COL32(120, 235, 255, 95));
             pillDraw->AddCircleFilled(dotCenter, r,
                                       xrayState.stale
-                                          ? IM_COL32(255, 210, 120, 255)
-                                          : IM_COL32(160, 235, 255, 255));
+                                          ? IM_COL32(255, 224, 140, 255)
+                                          : IM_COL32(195, 248, 255, 255));
         }
         pillDraw->PopClipRect();
 
         if (on) {
             const ImU32 glowCol = xrayState.stale
-                                      ? IM_COL32(245, 175, 70, static_cast<int>(90 + 95 * pulse))
-                                      : IM_COL32(115, 170, 255, static_cast<int>(90 + 95 * pulse));
-            pillDraw->AddRect(ImVec2(p0.x - 1.5f, p0.y - 1.5f),
-                              ImVec2(p1.x + 1.5f, p1.y + 1.5f),
-                              glowCol, radius + 1.5f, 0, 1.5f);
-            pillDraw->AddRect(p0, p1, IM_COL32(185, 220, 255, 210), radius, 0, 1.2f);
+                                      ? IM_COL32(255, 155, 65, static_cast<int>(110 + 115 * pulse))
+                                      : IM_COL32(138, 128, 255, static_cast<int>(110 + 115 * pulse));
+            pillDraw->AddRect(ImVec2(p0.x - 2.0f, p0.y - 2.0f),
+                              ImVec2(p1.x + 2.0f, p1.y + 2.0f),
+                              glowCol, radius + 2.0f, 0, 1.8f);
+            pillDraw->AddRect(p0, p1, IM_COL32(220, 238, 255, 230), radius, 0, 1.2f);
         } else {
             pillDraw->AddRect(
                 p0, p1,
-                hovered ? IM_COL32(110, 155, 235, 180) : IM_COL32(70, 86, 118, 130),
+                hovered ? IM_COL32(138, 128, 255, 210) : IM_COL32(72, 86, 118, 140),
                 radius);
         }
 
@@ -637,27 +648,79 @@ public:
                                 : std::clamp(xrayState.scrubFrame, 0, last);
                 int step1 = frame + 1;
 
-                char fmt[32];
-                std::snprintf(fmt, sizeof(fmt), "t=%%d / %d", stepCount);
-
-                ImGui::SameLine();
-                ImGui::SetCursorPosY(textY - 2.0f);
-                ImGui::SetNextItemWidth(175.0f);
-                if (ImGui::SliderInt("##XRayScrub", &step1, 1, stepCount, fmt)) {
-                    xrayState.scrubFrame = step1 - 1;
+                // Transport controls: Play/Pause, step back/fwd, scrub bar
+                ImGui::SameLine(0.0f, 8.0f);
+                ImGui::SetCursorPosY(textY - 4.0f);
+                if (ImGui::SmallButton(xrayState.playing ? "||" : ">")) {
+                    xrayState.playing = !xrayState.playing;
+                    if (xrayState.playing && frame >= last)
+                        xrayState.scrubFrame = 0;
+                }
+                if (xrayState.playing && ImGui::GetTime() >= xrayState.nextStep) {
+                    const int nextFrame = (frame + 1 > last) ? 0 : frame + 1;
+                    xrayState.scrubFrame = nextFrame;
+                    xrayState.nextStep = ImGui::GetTime() + 0.25;
                 }
 
+                ImGui::SameLine(0.0f, 4.0f);
+                ImGui::SetCursorPosY(textY - 4.0f);
+                if (ImGui::SmallButton("<") && frame > 0) {
+                    xrayState.playing = false;
+                    xrayState.scrubFrame = frame - 1;
+                }
+
+                ImGui::SameLine(0.0f, 3.0f);
+                ImGui::SetCursorPosY(textY - 4.0f);
+                if (ImGui::SmallButton(">|") && frame < last) {
+                    xrayState.playing = false;
+                    xrayState.scrubFrame = frame + 1;
+                }
+
+                char fmt[32];
+                std::snprintf(fmt, sizeof(fmt), "t=%%d/%d", stepCount);
+
                 ImGui::SameLine(0.0f, 6.0f);
-                ImGui::SetCursorPosY(textY - 2.0f);
-                if (ImGui::SmallButton(showWaveformStrip ? "Wave: ON" : "Wave: OFF")) {
+                ImGui::SetCursorPosY(textY - 3.0f);
+                ImGui::SetNextItemWidth(148.0f);
+                ImGui::PushStyleColor(ImGuiCol_SliderGrab, IM_COL32(126, 214, 255, 255));
+                ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, IM_COL32(210, 140, 255, 255));
+                if (ImGui::SliderInt("##XRayScrub", &step1, 1, stepCount, fmt)) {
+                    xrayState.playing = false;
+                    xrayState.scrubFrame = step1 - 1;
+                }
+                ImGui::PopStyleColor(2);
+
+                ImGui::SameLine(0.0f, 6.0f);
+                ImGui::SetCursorPosY(textY - 4.0f);
+                if (ImGui::SmallButton(showWaveformStrip ? "Scope: ON" : "Scope: OFF")) {
                     showWaveformStrip = !showWaveformStrip;
+                }
+
+                const size_t changedCount = xrayState.result.trace[static_cast<size_t>(frame)].changedVariables.size();
+                if (changedCount > 0) {
+                    ImGui::SameLine(0.0f, 8.0f);
+                    ImGui::SetCursorPosY(textY - 2.0f);
+                    const ImVec2 b0 = ImGui::GetCursorScreenPos();
+                    char badge[32];
+                    std::snprintf(badge, sizeof(badge), "%zu Δ", changedCount);
+                    const ImVec2 bSz = ImGui::CalcTextSize(badge);
+                    const ImVec2 b1(b0.x + bSz.x + 12.0f, b0.y + bSz.y + 4.0f);
+                    dl->AddRectFilled(b0, b1, IM_COL32(72, 214, 255, 36), 9.0f);
+                    dl->AddRect(b0, b1, IM_COL32(126, 214, 255, 130), 9.0f);
+                    dl->AddText(ImVec2(b0.x + 6.0f, b0.y + 2.0f),
+                                IM_COL32(175, 238, 255, 255), badge);
+                    ImGui::Dummy(ImVec2(b1.x - b0.x, b1.y - b0.y));
                 }
             }
 
-            ImGui::SameLine();
+            ImGui::SameLine(0.0f, 8.0f);
             ImGui::SetCursorPosY(textY);
-            ImGui::TextDisabled("%s%s", xrayState.statusText.c_str(),
-                                xrayState.stale ? "  (out of date: save and compile)" : "");
+            if (xrayState.stale) {
+                ImGui::TextColored(ImVec4(1.0f, 0.72f, 0.30f, 0.98f),
+                                   "%s · STALE", xrayState.statusText.c_str());
+            } else {
+                ImGui::TextDisabled("%s", xrayState.statusText.c_str());
+            }
         }
 
         ImGui::EndChild(); // EditorStatusBar
