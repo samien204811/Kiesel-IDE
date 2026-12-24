@@ -4,8 +4,10 @@
 #include "EditorFx.hpp"
 #include "FileManager.hpp"
 #include "FindReplaceOverlay.hpp"
+#include "ImageViewer.hpp"
 #include "ShortcutsModal.hpp"
 #include "TextEditor.h"
+#include "ToolbarPanel.hpp"
 #include "XRayProbe.hpp"
 #include "imgui.h"
 
@@ -16,33 +18,10 @@
 #include <cstdio>
 #include <filesystem>
 #include <string>
-#include <unordered_map>
 #include <vector>
-
-#if defined(__has_include)
-#if __has_include("stb_image.h")
-#define KIESEL_HAS_STB_IMAGE 1
-#include "stb_image.h"
-#elif __has_include("ui/stb_image.h")
-#define KIESEL_HAS_STB_IMAGE 1
-#include "ui/stb_image.h"
-#else
-#define KIESEL_HAS_STB_IMAGE 0
-#endif
-#else
-#define KIESEL_HAS_STB_IMAGE 0
-#endif
-
-#if defined(__APPLE__)
-#include <OpenGL/gl3.h>
-#else
-#include <GL/gl.h>
-#endif
 
 class EditorPanel {
 public:
-    // In EditorPanel.hpp (include "ui/ToolbarPanel.hpp" if not already included)
-
     static void pasteEditor(TextEditor &editor, GLFWwindow *window) {
         if (const char *clip = ImGui::GetClipboardText(); clip && *clip) {
             editor.InsertText(clip);
@@ -53,25 +32,6 @@ public:
                 editor.InsertText(glfwClip);
             }
         }
-    }
-
-    static bool saveEditorFile(const AppState &state, TextEditor &editor) {
-        if (state.currentFile.empty()) {
-            return false;
-        }
-
-        std::filesystem::path target = state.currentFile;
-        if (target.is_relative() && !state.workDir.empty()) {
-            target = state.workDir / target;
-        }
-
-        const std::string text = editor.GetText();
-        std::ofstream out(target, std::ios::binary);
-        if (!out.is_open()) {
-            return false;
-        }
-        out.write(text.data(), static_cast<std::streamsize>(text.size()));
-        return out.good();
     }
 
     static void render(const AppState &state,
@@ -88,6 +48,14 @@ public:
         static std::filesystem::path trackedFile;
         static EditorFx fx;
 
+        static unsigned seenSaves = 0;
+        if (seenSaves != ToolbarPanel::saveCount()) {
+            seenSaves = ToolbarPanel::saveCount();
+            dirty = false;
+            savedFlashUntil = ImGui::GetTime() + 0.9;
+            fx.saved();
+        }
+
         if (state.currentFile != trackedFile) {
             trackedFile = state.currentFile;
             dirty = false;
@@ -96,11 +64,9 @@ public:
         const bool hasFile = !state.currentFile.empty();
 
         std::filesystem::path resolvedFile = state.currentFile;
-
         if (resolvedFile.is_relative() && !state.workDir.empty()) {
             resolvedFile = state.workDir / resolvedFile;
         }
-
         std::error_code pathError;
         resolvedFile = std::filesystem::absolute(resolvedFile, pathError);
 
@@ -220,8 +186,7 @@ public:
 
         if (isPng) {
             ImGui::BeginChild("ImageSurface", ImVec2(0, -statusBarHeight), false);
-            ImageTexture &tex = getOrLoadTexture(resolvedFile);
-            renderImageViewer(resolvedFile, tex);
+            ImageViewer::render(resolvedFile);
             ImGui::EndChild();
         } else {
             const bool hasTrace = xrayState.enabled && xrayState.hasResult && !xrayState.result.trace.empty();
@@ -306,8 +271,14 @@ public:
             const ImVec2 fxMin = ImGui::GetWindowPos();
             const ImVec2 fxSize = ImGui::GetWindowSize();
 
+            static ImVec2 popupMin{0.0f, 0.0f};
+            static ImVec2 popupMax{0.0f, 0.0f};
+            const bool overPopup = completionOpen && ImGui::IsMouseHoveringRect(popupMin, popupMax, false);
+            if (overPopup) editor.SetHandleMouseInputs(false);
+
             editor.Render("KieselEditor");
 
+            if (overPopup) editor.SetHandleMouseInputs(true);
             if (interceptCompletionKey)
                 editor.SetHandleKeyboardInputs(keyboardWasEnabled);
 
@@ -329,13 +300,13 @@ public:
             auto applyCompletion = [&](const std::string &word) {
                 auto cursor = editor.GetCursorPosition();
                 auto line = editor.GetCurrentLineText();
-                size_t start = std::min((size_t) cursor.mColumn, line.size());
+                size_t start = std::min(static_cast<size_t>(cursor.mColumn), line.size());
                 while (start > 0
                        && (std::isalnum(static_cast<unsigned char>(line[start - 1]))
                            || line[start - 1] == '_')) {
                     --start;
                 }
-                editor.SetSelection(TextEditor::Coordinates(cursor.mLine, (int) start), cursor);
+                editor.SetSelection(TextEditor::Coordinates(cursor.mLine, static_cast<int>(start)), cursor);
                 editor.Cut();
                 editor.InsertText(word);
                 suppressCompletion = true;
@@ -347,10 +318,10 @@ public:
                 suppressCompletion = true;
                 closeCompletion();
             } else if (completionUp && !completionMatches.empty()) {
-                completionSelection = (completionSelection - 1 + (int) completionMatches.size())
-                                      % (int) completionMatches.size();
+                completionSelection = (completionSelection - 1 + static_cast<int>(completionMatches.size()))
+                                      % static_cast<int>(completionMatches.size());
             } else if (completionDown && !completionMatches.empty()) {
-                completionSelection = (completionSelection + 1) % (int) completionMatches.size();
+                completionSelection = (completionSelection + 1) % static_cast<int>(completionMatches.size());
             } else if (completionEnter && !completionMatches.empty()) {
                 applyCompletion(completionMatches[completionSelection].word);
                 completionAccepted = true;
@@ -361,7 +332,7 @@ public:
             } else if (!completionEscape && !completionAccepted) {
                 const auto cursor = editor.GetCursorPosition();
                 const std::string line = editor.GetCurrentLineText();
-                int start = std::min(cursor.mColumn, (int) line.size());
+                int start = std::min(cursor.mColumn, static_cast<int>(line.size()));
                 while (start > 0) {
                     const unsigned char ch = line[start - 1];
                     if (!std::isalnum(ch) && ch != '_')
@@ -383,7 +354,7 @@ public:
                     completionOpen = !completionMatches.empty();
                     if (!completionMatches.empty()) {
                         completionSelection = std::min(completionSelection,
-                                                       (int) completionMatches.size() - 1);
+                                                       static_cast<int>(completionMatches.size()) - 1);
                     }
                 } else {
                     closeCompletion();
@@ -399,7 +370,7 @@ public:
                 const float fontSize = ImGui::GetFontSize();
                 const float rowH = ImGui::GetTextLineHeightWithSpacing();
 
-                const int total = (int) completionMatches.size();
+                const int total = static_cast<int>(completionMatches.size());
                 constexpr int maxVisible = 8;
                 const int shown = std::min(total, maxVisible);
                 const int first = std::max(0, completionSelection - maxVisible + 1);
@@ -410,6 +381,9 @@ public:
                 width += 64.0f;
 
                 const ImVec2 end(pos.x + width, pos.y + shown * rowH + 10.0f);
+                popupMin = pos;
+                popupMax = end;
+
                 for (int k = 5; k > 0; --k)
                     dl->AddRectFilled(ImVec2(pos.x - k, pos.y - k + 4.0f),
                                       ImVec2(end.x + k, end.y + k + 4.0f),
@@ -478,17 +452,19 @@ public:
                 ImGuiIO &io = ImGui::GetIO();
                 const bool command = io.KeyCtrl || io.KeySuper;
                 if (command) {
-                    if (ImGui::IsKeyPressed(ImGuiKey_C, false)) editor.Copy();
-                    if (ImGui::IsKeyPressed(ImGuiKey_X, false)) editor.Cut();
-                    if (ImGui::IsKeyPressed(ImGuiKey_V, false)) pasteEditor(editor, window);
-                    if (ImGui::IsKeyPressed(ImGuiKey_A, false)) editor.SelectAll();
-                    if (ImGui::IsKeyPressed(ImGuiKey_S, false)) {
-                        if (saveEditorFile(state, editor)) {
-                            dirty = false;
-                            savedFlashUntil = ImGui::GetTime() + 0.9;
-                            fx.saved();
+                    if (ImGui::IsKeyPressed(ImGuiKey_S, false)) ToolbarPanel::requestSave();
+                    const bool editorHandles = io.ConfigMacOSXBehaviors ? io.KeySuper : io.KeyCtrl;
+                    if (!editorHandles) {
+                        if (ImGui::IsKeyPressed(ImGuiKey_C, false)) editor.Copy();
+                        if (ImGui::IsKeyPressed(ImGuiKey_X, false)) {
+                            editor.Cut();
+                            dirty = true;
                         }
-                        ToolbarPanel::requestSave();
+                        if (ImGui::IsKeyPressed(ImGuiKey_V, false)) {
+                            pasteEditor(editor, window);
+                            dirty = true;
+                        }
+                        if (ImGui::IsKeyPressed(ImGuiKey_A, false)) editor.SelectAll();
                     }
                 }
             }
@@ -531,12 +507,13 @@ public:
         const float textY = (statusBarHeight - ImGui::GetTextLineHeight()) * 0.5f;
         ImGui::SetCursorPos(ImVec2(12.0f, textY));
 
+        // In EditorStatusBar
         if (isPng) {
-            const ImageTexture &tex = getOrLoadTexture(resolvedFile);
             ImGui::TextDisabled("PNG Image");
-            if (tex.valid) {
+            const ImVec2 px = ImageViewer::size(resolvedFile);
+            if (px.x > 0.0f && px.y > 0.0f) {
                 ImGui::SameLine();
-                ImGui::TextDisabled("|  %dx%d px", tex.width, tex.height);
+                ImGui::TextDisabled("|  %.0fx%.0f px", px.x, px.y);
             }
         } else {
             if (hasFile) {
@@ -710,8 +687,8 @@ public:
                         showWaveformStrip = !showWaveformStrip;
                     }
 
-                    const size_t changedCount = xrayState.result.trace[static_cast<size_t>(frame)].changedVariables.
-                            size();
+                    const size_t changedCount =
+                            xrayState.result.trace[static_cast<size_t>(frame)].changedVariables.size();
                     if (changedCount > 0) {
                         ImGui::SameLine(0.0f, 8.0f);
                         ImGui::SetCursorPosY(textY - 2.0f);
@@ -748,151 +725,11 @@ public:
     }
 
 private:
-    struct ImageTexture {
-        GLuint id = 0;
-        int width = 0;
-        int height = 0;
-        bool valid = false;
-        std::filesystem::file_time_type lastWrite{};
-        std::string error;
-    };
-
     static bool isPngFile(const std::filesystem::path &p) {
         std::string ext = p.extension().string();
         std::transform(ext.begin(), ext.end(), ext.begin(),
                        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return ext == ".png";
-    }
-
-    static ImageTexture &getOrLoadTexture(const std::filesystem::path &path) {
-        static std::unordered_map<std::string, ImageTexture> cache;
-        const std::string key = path.string();
-        ImageTexture &entry = cache[key];
-
-        std::error_code ec;
-        const auto mtime = std::filesystem::last_write_time(path, ec);
-        if (entry.valid && !ec && mtime == entry.lastWrite) {
-            return entry;
-        }
-
-        if (entry.id != 0) {
-            glDeleteTextures(1, &entry.id);
-            entry.id = 0;
-        }
-        entry.valid = false;
-        entry.error.clear();
-
-#if KIESEL_HAS_STB_IMAGE
-        int w = 0, h = 0, channels = 0;
-        stbi_uc *pixels = stbi_load(key.c_str(), &w, &h, &channels, 4);
-        if (!pixels || w <= 0 || h <= 0) {
-            if (pixels) stbi_image_free(pixels);
-            const char *reason = stbi_failure_reason();
-
-            entry.error = "Failed to decode PNG: ";
-            entry.error += reason ? reason : "Unknown decoding error";
-            entry.error += "\nFile: " + key;
-            return entry;
-        }
-
-        GLuint texId = 0;
-        glGenTextures(1, &texId);
-        glBindTexture(GL_TEXTURE_2D, texId);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-        stbi_image_free(pixels);
-
-        entry.id = texId;
-        entry.width = w;
-        entry.height = h;
-        entry.valid = true;
-        entry.lastWrite = mtime;
-#else
-        entry.error = "stb_image.h not found — add stb_image.h to enable PNG decoding.";
-#endif
-        return entry;
-    }
-
-    static void renderImageViewer(const std::filesystem::path &path, const ImageTexture &tex) {
-        static float zoom = 1.0f;
-        static bool fitToView = true;
-
-        ImGui::SetCursorPos(ImVec2(12.0f, 10.0f));
-        if (ImGui::SmallButton(fitToView ? "Mode: Fit" : "Mode: Zoom")) {
-            fitToView = !fitToView;
-        }
-        ImGui::SameLine(0.0f, 6.0f);
-        ImGui::BeginDisabled(fitToView);
-        if (ImGui::SmallButton("-")) zoom = std::max(0.1f, zoom * 0.8f);
-        ImGui::SameLine(0.0f, 4.0f);
-        ImGui::SetNextItemWidth(120.0f);
-        ImGui::SliderFloat("##ImgZoom", &zoom, 0.1f, 6.0f, "%.2fx");
-        ImGui::SameLine(0.0f, 4.0f);
-        if (ImGui::SmallButton("+")) zoom = std::min(6.0f, zoom * 1.25f);
-        ImGui::SameLine(0.0f, 4.0f);
-        if (ImGui::SmallButton("100%")) zoom = 1.0f;
-        ImGui::EndDisabled();
-
-        ImGui::SameLine(0.0f, 12.0f);
-        ImGui::TextDisabled("%s", path.filename().string().c_str());
-
-        ImGui::Separator();
-
-        if (!tex.valid) {
-            ImGui::SetCursorPos(ImVec2(18.0f, 24.0f));
-            ImGui::TextColored(ImVec4(1.0f, 0.52f, 0.48f, 1.0f), "%s",
-                               tex.error.empty() ? "Unable to display PNG." : tex.error.c_str());
-            return;
-        }
-
-        const ImVec2 avail = ImGui::GetContentRegionAvail();
-        float drawW = static_cast<float>(tex.width);
-        float drawH = static_cast<float>(tex.height);
-
-        if (fitToView && tex.width > 0 && tex.height > 0) {
-            const float pad = 24.0f;
-            const float sx = std::max(0.05f, (avail.x - pad) / drawW);
-            const float sy = std::max(0.05f, (avail.y - pad) / drawH);
-            const float scale = std::min({1.0f, sx, sy});
-            drawW *= scale;
-            drawH *= scale;
-        } else {
-            drawW *= zoom;
-            drawH *= zoom;
-        }
-
-        ImGui::BeginChild("ImageCanvas", ImVec2(0.0f, 0.0f), false,
-                          ImGuiWindowFlags_HorizontalScrollbar);
-
-        const ImVec2 canvasPos = ImGui::GetCursorScreenPos();
-        const ImVec2 canvasSize = ImGui::GetContentRegionAvail();
-        const float x = canvasPos.x + std::max(12.0f, (canvasSize.x - drawW) * 0.5f);
-        const float y = canvasPos.y + std::max(12.0f, (canvasSize.y - drawH) * 0.5f);
-
-        // Checkerboard backdrop for transparent PNGs
-        ImDrawList *dl = ImGui::GetWindowDrawList();
-        const float cell = 10.0f;
-        const ImU32 c1 = IM_COL32(34, 38, 46, 255);
-        const ImU32 c2 = IM_COL32(48, 53, 64, 255);
-        for (float py = y; py < y + drawH; py += cell) {
-            const int row = static_cast<int>((py - y) / cell);
-            for (float px = x; px < x + drawW; px += cell) {
-                const int col = static_cast<int>((px - x) / cell);
-                dl->AddRectFilled(
-                    ImVec2(px, py),
-                    ImVec2(std::min(px + cell, x + drawW), std::min(py + cell, y + drawH)),
-                    ((row + col) & 1) ? c2 : c1);
-            }
-        }
-
-        ImGui::SetCursorScreenPos(ImVec2(x, y));
-        ImGui::Image(static_cast<ImTextureID>(static_cast<intptr_t>(tex.id)), ImVec2(drawW, drawH));
-
-        ImGui::EndChild();
     }
 
     static ImU32 extColor(const std::string &ext) {

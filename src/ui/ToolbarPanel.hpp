@@ -9,44 +9,76 @@
 #include "imgui.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cerrno>
-#include <cmath>
+#include <chrono>
+#include <csignal>
 #include <cstring>
+#include <fcntl.h>
 #include <filesystem>
+#include <fstream>
+#include <future>
+#include <optional>
 #include <spawn.h>
 #include <string>
 #include <sys/wait.h>
+#include <system_error>
+#include <thread>
+#include <vector>
 #ifdef __APPLE__
 #include <crt_externs.h>
+#else
+extern char **environ;
 #endif
 
 class ToolbarPanel {
 public:
     static void requestSave() { saveRequestedFlag() = true; }
 
+    // Bumped on every successful save, so the editor can clear its unsaved marker.
+    static unsigned saveCount() { return saves(); }
+
     static bool saveFile(AppState &state, TextEditor &editor) {
         if (state.currentFile.empty()) {
             state.appendLog("[Error] No file selected.\n");
             return false;
         }
+        // After an export the current file is a PNG; never write source text over it.
+        const auto ext = state.currentFile.extension();
+        if (ext == ".png" || ext == ".svg") {
+            state.appendLog("[Error] Images can't be saved from the editor.\n");
+            return false;
+        }
 
-        const std::string contents = CodeFormatter::format(editor.GetText(), state.currentFile);
+        const std::string raw = editor.GetText();
+        std::string contents = CodeFormatter::format(raw, state.currentFile);
+        // Exactly one trailing newline, so blank lines don't pile up across saves.
+        while (!contents.empty() && contents.back() == '\n') contents.pop_back();
+        const std::string body = contents;
+        contents += '\n';
 
-        const bool ok = FileManager::writeFile(state.currentFile, contents);
-        if (!ok) {
+        std::filesystem::path target = state.currentFile;
+        if (target.is_relative() && !state.workDir.empty()) target = state.workDir / target;
+
+        if (!FileManager::writeFile(target, contents)) {
             state.appendLog("[Error] Failed to save file.\n");
             return false;
         }
 
-        editor.SetText(contents);
-        state.workspaceFiles = FileManager::listFiles(state.workDir);
+        // SetText loses cursor/undo state, so only call it if formatting changed something.
+        if (contents != raw && body != raw) {
+            const auto cursor = editor.GetCursorPosition();
+            editor.SetText(body);
+            editor.SetCursorPosition(cursor);
+        }
+        ++saves();
+        refreshWorkspace(state);
         state.appendLog("[Saved] " + state.currentFile.filename().string() + " (formatted)\n");
         return true;
     }
 
     static void render(AppState &state, TextEditor &editor) {
-        // Recompute file strings only when the file changes, not every frame
+        pollExport(state);
+
         static std::filesystem::path cached;
         static std::string name, ext;
         if (cached.native() != state.currentFile.native()) {
@@ -54,13 +86,19 @@ public:
             name = cached.filename().string();
             ext = cached.extension().string();
         }
+
         const bool hasFile = !cached.empty();
-        const bool isQuartz = ext == ".qrz", isAifs = ext == ".aifs";
+        const bool canSave = hasFile && ext != ".png" && ext != ".svg";
+        const bool isQuartz = (ext == ".qrz");
+        const bool isAifs = (ext == ".aifs");
 
         static double flashUntil = 0.0;
         const auto save = [&]() {
-            if (hasFile && saveFile(state, editor)) flashUntil = ImGui::GetTime() + 0.6;
+            if (canSave && saveFile(state, editor)) {
+                flashUntil = ImGui::GetTime() + 0.6;
+            }
         };
+
         if (saveRequestedFlag()) {
             saveRequestedFlag() = false;
             save();
@@ -71,67 +109,82 @@ public:
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleColor();
 
-        // One style push for the whole bar
         ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                             ImVec2(12.0f, (kHeight - ImGui::GetFontSize()) * 0.5f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 4.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, alpha(accent(), 0.24f));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, alpha(accent(), 0.38f));
-        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 
-        // Channel 0 holds group backgrounds, channel 1 the controls
         ImDrawList *dl = ImGui::GetWindowDrawList();
         dl->ChannelsSplit(2);
         dl->ChannelsSetCurrent(1);
         ImGui::SetCursorPos(ImVec2(12.0f, (kBarHeight - kHeight) * 0.5f));
 
-        // View and file
+        // View and file actions
         ImGui::BeginGroup();
-        if (button("\xef\x81\xbc##explorer", "Toggle explorer", state.showSidebar))
+        if (button("\xef\x81\xbc##explorer", "Toggle explorer", state.showSidebar)) {
             state.showSidebar = !state.showSidebar;
+        }
         ImGui::SameLine();
-        if (button("\xef\x80\x8a##panel", "Toggle bottom panel", state.showBottomPanel))
+        if (button("\xef\x80\x8a##panel", "Toggle bottom panel", state.showBottomPanel)) {
             state.showBottomPanel = !state.showBottomPanel;
+        }
         ImGui::SameLine();
-        ImGui::BeginDisabled(!hasFile);
-        if (button("\xef\x83\x87##save", hasFile ? "Save (⌘S)" : "No active file",
-                   ImGui::GetTime() < flashUntil))
+        ImGui::BeginDisabled(!canSave);
+        if (button("\xef\x83\x87##save", canSave ? kSaveTip : "Nothing to save",
+                   ImGui::GetTime() < flashUntil)) {
             save();
+        }
         ImGui::EndDisabled();
         endGroup(dl);
 
         if (isQuartz) {
-            // Build tools
             ImGui::BeginGroup();
-            if (button("\xef\x9e\x96  Compile", "Compile Quartz to AIFS")) compile(state, editor);
+            if (button("\xef\x9e\x96  Compile", "Compile Quartz to AIFS")) {
+                compile(state, editor);
+            }
             ImGui::SameLine();
-            if (button("\xef\x81\x9b  Debug", "Validate syntax and semantics")) debugValidate(state, editor);
+            if (button("\xef\x81\x9b  Debug", "Validate syntax and semantics")) {
+                debugValidate(state, editor);
+            }
             ImGui::SameLine();
-            if (button("Export", "Export CFG or DPN")) ImGui::OpenPopup("ExportMenu");
+            const bool busy = exportJob().has_value();
+            const char spin[2] = {"|/-\\"[static_cast<int>(ImGui::GetTime() * 8.0) % 4], 0};
+            const std::string exportLabel =
+                    (busy ? std::string("Rendering ") + spin : std::string("Export")) + "###export";
+            ImGui::BeginDisabled(busy);
+            if (button(exportLabel.c_str(), busy ? "Graphviz is working" : "Export a graph")) {
+                ImGui::OpenPopup("ExportMenu");
+            }
+            ImGui::EndDisabled();
             if (ImGui::BeginPopup("ExportMenu")) {
-                if (ImGui::MenuItem("Export CFG")) exportCFG(state, editor);
-                if (ImGui::MenuItem("Export DPN")) exportDPN(state, editor);
+                if (ImGui::MenuItem("Execution flow (CFG), PNG + SVG")) exportCFG(state, editor);
+                if (ImGui::MenuItem("DPN trace, PNG + SVG")) exportDPN(state, editor);
                 ImGui::EndPopup();
             }
             endGroup(dl);
 
-            // Steps and Run belong together
             ImGui::BeginGroup();
-            if (button("\xef\x81\xa8##less", "Fewer steps")) --state.simSteps;
+            if (button("\xef\x81\xa8##less", "Fewer steps") && state.simSteps > 1) --state.simSteps;
             ImGui::SameLine();
             ImGui::SetNextItemWidth(60.0f);
             ImGui::InputInt("##steps", &state.simSteps, 0, 0);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Simulation steps");
             ImGui::SameLine();
-            if (button("\xef\x81\xa7##more", "More steps")) ++state.simSteps;
-            state.simSteps = std::max(1, state.simSteps);
+            if (button("\xef\x81\xa7##more", "More steps") && state.simSteps < kMaxSteps) ++state.simSteps;
+            state.simSteps = std::clamp(state.simSteps, 1, kMaxSteps);
             ImGui::SameLine(0.0f, 8.0f);
-            if (runButton("Compile and run (F5)")) SimulationController::simulate(state, editor);
+            if (runButton("Compile and run (F5)")) {
+                SimulationController::simulate(state, editor);
+            }
             endGroup(dl);
         } else if (isAifs) {
             ImGui::BeginGroup();
-            if (runButton("Run simulation (F5)")) SimulationController::simulateAifs(state, editor);
+            if (runButton("Run simulation (F5)")) {
+                SimulationController::simulateAifs(state, editor);
+            }
             endGroup(dl);
         } else {
             ImGui::AlignTextToFramePadding();
@@ -139,7 +192,7 @@ public:
             ImGui::SameLine();
         }
 
-        // Active file chip on the right, hidden if it would overlap
+        // Right-aligned active file pill
         if (hasFile) {
             const float width = ImGui::CalcTextSize(name.c_str()).x + 30.0f;
             const float x = ImGui::GetWindowWidth() - width - 12.0f;
@@ -167,17 +220,49 @@ public:
     }
 
 private:
+    static constexpr float kBarHeight = 50.0f;
+    static constexpr float kHeight = 30.0f;
+    static constexpr int kMaxSteps = 1000000;
+    static constexpr std::chrono::seconds kDotTimeout{60};
+#ifdef __APPLE__
+    static constexpr const char *kSaveTip = "Save (⌘S)";
+#else
+    static constexpr const char *kSaveTip = "Save (Ctrl+S)";
+#endif
+
+    struct RenderResult {
+        bool ok = false;
+        std::string log;
+    };
+
+    struct ExportJob {
+        std::future<RenderResult> result;
+        std::filesystem::path source, png;
+        std::string tag;
+    };
+
+    static std::optional<ExportJob> &exportJob() {
+        static std::optional<ExportJob> job;
+        return job;
+    }
+
+    static unsigned &saves() {
+        static unsigned count = 0;
+        return count;
+    }
+
     static bool &saveRequestedFlag() {
         static bool requested = false;
         return requested;
     }
 
-    static constexpr float kBarHeight = 50.0f;
-    static constexpr float kHeight = 30.0f;
+    static void refreshWorkspace(AppState &state) {
+        if (!state.workDir.empty()) {
+            state.workspaceFiles = FileManager::listFiles(state.workDir);
+        }
+    }
 
-    // Sampled from the attached dark slate swatch (#17191C)
     static ImVec4 toolbarBg() { return {0.090f, 0.098f, 0.110f, 1.0f}; }
-
     static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
 
     static ImVec4 alpha(ImVec4 c, float a) {
@@ -189,17 +274,17 @@ private:
         ImGui::PushStyleColor(ImGuiCol_Button, alpha(accent(), on ? 0.26f : 0.0f));
         const bool clicked = ImGui::Button(label, ImVec2(0.0f, kHeight));
         ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
             ImGui::SetTooltip("%s", tip);
+        }
         return clicked;
     }
 
-    // The only solid control, so the main action stands out
     static bool runButton(const char *tip) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.45f, 0.85f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent());
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.36f, 0.72f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 1, 1, 1));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
         const bool clicked = ImGui::Button("\xef\x81\x8b  Run", ImVec2(0.0f, kHeight));
         ImGui::PopStyleColor(4);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
@@ -208,7 +293,8 @@ private:
 
     static void endGroup(ImDrawList *dl) {
         ImGui::EndGroup();
-        const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        const ImVec2 a = ImGui::GetItemRectMin();
+        const ImVec2 b = ImGui::GetItemRectMax();
         dl->ChannelsSetCurrent(0);
         dl->AddRectFilled(ImVec2(a.x - 3.0f, a.y - 3.0f), ImVec2(b.x + 3.0f, b.y + 3.0f),
                           ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.04f)), 10.0f);
@@ -217,11 +303,12 @@ private:
     }
 
     static void debugValidate(AppState &state, TextEditor &editor) {
-        if (state.currentFile.empty() || state.currentFile.extension() != ".qrz")
+        if (state.currentFile.empty() || state.currentFile.extension() != ".qrz") {
             return;
-
-        if (!saveFile(state, editor))
+        }
+        if (!saveFile(state, editor)) {
             return;
+        }
 
         namespace fs = std::filesystem;
         std::error_code ec;
@@ -232,20 +319,14 @@ private:
             state.validationSuccessful = false;
             state.validatedFile = state.currentFile;
             state.validationOutput = "Unable to resolve source file path: " + ec.message();
+            state.validationChecks = {{"Quartz validation pipeline", false}};
         } else {
-            const fs::path sourceDirectory = sourceFile.parent_path();
-            const auto result = state.validator.validate(sourceFile, sourceDirectory);
-
+            const auto result = state.validator.validate(sourceFile, sourceFile.parent_path());
             state.validationExecuted = true;
             state.validationSuccessful = result.success();
             state.validatedFile = sourceFile;
             state.validationOutput = result.output;
-
-            state.validationChecks.clear();
-            state.validationChecks.push_back({
-                "Quartz validation pipeline",
-                result.success()
-            });
+            state.validationChecks = {{"Quartz validation pipeline", result.success()}};
         }
 
         state.showSidebar = true;
@@ -253,149 +334,211 @@ private:
     }
 
     static void compile(AppState &state, TextEditor &editor) {
-        saveFile(state, editor);
+        if (!saveFile(state, editor)) {
+            return;
+        }
 
-        auto res = state.toolchain.compileToAifs(state.currentFile, state.workDir);
-
+        const auto res = state.toolchain.compileToAifs(state.currentFile, state.workDir);
         state.appendLog("\n--- Compile [exit " + std::to_string(res.exitCode) + "] ---\n"
                         + res.output);
-
-        state.workspaceFiles = FileManager::listFiles(state.workDir);
+        refreshWorkspace(state);
     }
 
     static std::string findDotBinary() {
-        namespace fs = std::filesystem;
         std::error_code ec;
-        for (const char *candidate: {"/opt/homebrew/bin/dot", "/usr/local/bin/dot"}) {
-            if (fs::exists(candidate, ec))
+        for (const char *candidate: {"/opt/homebrew/bin/dot", "/usr/local/bin/dot", "/usr/bin/dot"}) {
+            if (std::filesystem::exists(candidate, ec)) {
                 return candidate;
+            }
         }
-        return "dot";
+        return "dot"; // resolved through PATH by posix_spawnp
     }
 
-    static bool renderDotToPng(const std::filesystem::path &dotPath,
-                               const std::filesystem::path &pngPath,
-                               std::string &logOut) {
+    // Runs on a worker thread: must not touch AppState or ImGui.
+    static RenderResult renderDot(const std::filesystem::path &dotPath,
+                                  const std::filesystem::path &pngPath) {
         namespace fs = std::filesystem;
         std::error_code ec;
 
-        const std::string dotBin = findDotBinary();
-        const std::string dotStr = dotPath.string();
-        const std::string pngStr = pngPath.string();
+        fs::path svgPath = pngPath, tmpPng = pngPath, tmpSvg = pngPath, errPath = pngPath;
+        svgPath.replace_extension(".svg");
+        tmpPng += ".tmp";
+        tmpSvg.replace_extension(".svg.tmp");
+        errPath += ".log";
 
-        char arg0[] = "dot";
-        char arg1[] = "-Tpng";
-        char arg2[] = "-o";
-        char *const argv[] = {
-            arg0,
-            arg1,
-            const_cast<char *>(dotStr.c_str()),
-            arg2,
-            const_cast<char *>(pngStr.c_str()),
-            nullptr
+        // -G/-N/-E are defaults only: attributes set inside the .dot file take priority.
+        std::vector<std::string> args = {
+            findDotBinary(),
+            "-Gdpi=220",
+            "-Gsize=40,40", // shrinks huge traces to at most 8800 px per side
+            "-Gbgcolor=#0b0f1a:#17132b",
+            "-Ggradientangle=90",
+            "-Gpad=0.5",
+            "-Gnodesep=0.45",
+            "-Granksep=0.65",
+            "-Gfontname=Helvetica",
+            "-Gfontcolor=#f4f7ff",
+            "-Nshape=box",
+            "-Nstyle=rounded,filled",
+            "-Nfillcolor=#1d3461:#2a1b4d",
+            "-Ngradientangle=315",
+            "-Ncolor=#5ee7ff",
+            "-Npenwidth=1.8",
+            "-Nmargin=0.22,0.12",
+            "-Nfontname=Helvetica",
+            "-Nfontcolor=#f4f7ff",
+            "-Ecolor=#c084fc",
+            "-Epenwidth=1.6",
+            "-Earrowsize=0.8",
+            "-Efontname=Helvetica",
+            "-Efontcolor=#f0abfc",
+            "-Tpng", "-o", tmpPng.string(),
+            "-Tsvg", "-o", tmpSvg.string(),
+            dotPath.string(),
         };
+
+        std::vector<char *> argv;
+        argv.reserve(args.size() + 1);
+        for (std::string &s: args) argv.push_back(s.data());
+        argv.push_back(nullptr);
 
 #ifdef __APPLE__
         char *const *envp = *_NSGetEnviron();
 #else
-        extern char **environ;
         char *const *envp = environ;
 #endif
 
+        posix_spawn_file_actions_t actions;
+        posix_spawn_file_actions_init(&actions);
+        posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, errPath.c_str(),
+                                         O_WRONLY | O_CREAT | O_TRUNC, 0600);
         pid_t pid = -1;
-        const int spawnErr = posix_spawn(&pid, dotBin.c_str(), nullptr, nullptr, argv, envp);
+        const int spawnErr = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), envp);
+        posix_spawn_file_actions_destroy(&actions);
+
+        const auto cleanup = [&] {
+            std::error_code ignored;
+            fs::remove(tmpPng, ignored);
+            fs::remove(tmpSvg, ignored);
+            fs::remove(errPath, ignored);
+        };
+
         if (spawnErr != 0) {
-            logOut = "posix_spawn(" + dotBin + ") failed: " + std::strerror(spawnErr);
-            return false;
+            cleanup();
+            return {
+                false, "Couldn't start Graphviz (is it installed?): "
+                       + std::string(std::strerror(spawnErr))
+            };
         }
 
+        const auto deadline = std::chrono::steady_clock::now() + kDotTimeout;
         int status = 0;
-        while (waitpid(pid, &status, 0) < 0) {
-            if (errno != EINTR) {
-                logOut = std::string("waitpid failed: ") + std::strerror(errno);
-                return false;
+        bool timedOut = false;
+        for (;;) {
+            const pid_t done = waitpid(pid, &status, WNOHANG);
+            if (done == pid) break;
+            if (done < 0 && errno != EINTR) {
+                const std::string why = std::strerror(errno);
+                cleanup();
+                return {false, "waitpid failed: " + why};
+            }
+            if (std::chrono::steady_clock::now() > deadline) {
+                kill(pid, SIGKILL);
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+                }
+                timedOut = true;
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+
+        std::string errText;
+        {
+            std::ifstream in(errPath);
+            std::string line;
+            while (errText.size() < 2000 && std::getline(in, line)) errText += line + '\n';
+        }
+
+        const auto size = fs::file_size(tmpPng, ec);
+        if (timedOut || !WIFEXITED(status) || WEXITSTATUS(status) != 0 || ec || size == 0) {
+            cleanup();
+            return {
+                false, timedOut
+                           ? "Graphviz timed out; try fewer steps."
+                           : "Graphviz failed.\n" + errText
+            };
+        }
+
+        // Replace the old images only once the new ones are complete.
+        fs::rename(tmpPng, pngPath, ec);
+        if (ec) {
+            const std::string why = ec.message();
+            cleanup();
+            return {false, "Couldn't write the PNG: " + why};
+        }
+        fs::rename(tmpSvg, svgPath, ec);
+        const bool svgOk = !ec;
+        cleanup();
+        return {true, svgOk ? "" : "PNG saved, but the SVG could not be written."};
+    }
+
+    static void pollExport(AppState &state) {
+        auto &job = exportJob();
+        if (!job || job->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            return;
+        }
+        const RenderResult res = job->result.get();
+        if (res.ok) {
+            state.appendLog("[" + job->tag + "] Saved " + job->png.string() + "\n");
+            // Don't yank the view away if the user has moved to another file meanwhile.
+            if (state.currentFile == job->source) {
+                state.currentFile = job->png;
+                state.activeWorkspaceView = AppState::WorkspaceView::Editor;
             }
         }
+        if (!res.log.empty()) state.appendLog("[" + job->tag + "] " + res.log + "\n");
+        job.reset();
+        refreshWorkspace(state);
+    }
 
-        const int exitCode = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
-        const bool ok = (exitCode == 0)
-                        && fs::exists(pngPath, ec)
-                        && (fs::file_size(pngPath, ec) > 0);
-
-        if (!ok) {
-            logOut = "dot=" + dotBin
-                     + " exit=" + std::to_string(exitCode)
-                     + " png=" + pngStr
-                     + " exists=" + (fs::exists(pngPath, ec) ? "1" : "0");
+    static void exportGraph(AppState &state,
+                            TextEditor &editor,
+                            const char *tag,
+                            const char *suffix,
+                            const char *titleSuffix,
+                            const char *nodePrefix) {
+        if (exportJob() || !saveFile(state, editor)) {
+            return;
         }
-        return ok;
+
+        namespace fs = std::filesystem;
+        const fs::path stem = state.currentFile.stem();
+        const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
+        const fs::path dotPath = outDir / (stem.string() + suffix + ".dot");
+        const fs::path pngPath = outDir / (stem.string() + suffix + ".png");
+
+        const std::string dot = graphstyle::build(
+            stem.string() + titleSuffix,
+            state.hasSimulation() ? &state.simulation->trace : nullptr,
+            nodePrefix);
+
+        if (!FileManager::writeFile(dotPath, dot)) {
+            state.appendLog(std::string("[") + tag + "] Failed to write " + dotPath.string() + "\n");
+            return;
+        }
+
+        state.appendLog(std::string("[") + tag + "] Rendering...\n");
+        exportJob() = ExportJob{
+            std::async(std::launch::async, renderDot, dotPath, pngPath),
+            state.currentFile, pngPath, tag
+        };
     }
 
     static void exportCFG(AppState &state, TextEditor &editor) {
-        saveFile(state, editor);
-
-        namespace fs = std::filesystem;
-        if (state.currentFile.empty()) {
-            state.appendLog("[CFG PNG] No active file.\n");
-            return;
-        }
-
-        const fs::path stem = state.currentFile.stem();
-        const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
-        const fs::path dotPath = outDir / (stem.string() + "_cfg.dot");
-        const fs::path pngPath = outDir / (stem.string() + "_cfg.png");
-
-        const std::string dot = graphstyle::build(
-            stem.string() + "  ·  Execution Flow",
-            state.hasSimulation() ? &state.simulation->trace : nullptr,
-            "BB");
-
-        if (!FileManager::writeFile(dotPath, dot)) {
-            state.appendLog("[CFG PNG] Failed to write " + dotPath.string() + "\n");
-            return;
-        }
-
-        std::string dotLog;
-        if (renderDotToPng(dotPath, pngPath, dotLog)) {
-            state.appendLog("[CFG PNG] Saved " + pngPath.string() + "\n");
-        } else {
-            state.appendLog("[CFG PNG] dot failed: " + dotLog + "\n");
-        }
-
-        state.workspaceFiles = FileManager::listFiles(state.workDir);
+        exportGraph(state, editor, "CFG", "_cfg", "  ·  Execution Flow", "BB");
     }
 
     static void exportDPN(AppState &state, TextEditor &editor) {
-        saveFile(state, editor);
-
-        namespace fs = std::filesystem;
-        if (state.currentFile.empty()) {
-            state.appendLog("[DPN PNG] No active file.\n");
-            return;
-        }
-
-        const fs::path stem = state.currentFile.stem();
-        const fs::path outDir = state.workDir.empty() ? state.currentFile.parent_path() : state.workDir;
-        const fs::path dotPath = outDir / (stem.string() + "_dpn.dot");
-        const fs::path pngPath = outDir / (stem.string() + "_dpn.png");
-
-        const std::string dot = graphstyle::build(
-            stem.string() + "  ·  DPN Trace",
-            state.hasSimulation() ? &state.simulation->trace : nullptr,
-            "t=");
-
-        if (!FileManager::writeFile(dotPath, dot)) {
-            state.appendLog("[DPN PNG] Failed to write " + dotPath.string() + "\n");
-            return;
-        }
-
-        std::string dotLog;
-        if (renderDotToPng(dotPath, pngPath, dotLog)) {
-            state.appendLog("[DPN PNG] Saved " + pngPath.string() + "\n");
-        } else {
-            state.appendLog("[DPN PNG] dot failed: " + dotLog + "\n");
-        }
-
-        state.workspaceFiles = FileManager::listFiles(state.workDir);
+        exportGraph(state, editor, "DPN", "_dpn", "  ·  DPN Trace", "t=");
     }
 };
