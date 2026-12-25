@@ -274,3 +274,7 @@ License information will be added when the project's distribution and licensing 
 <sub>Edit › Compile › Simulate › Debug</sub>
 
 </div>
+
+## License
+
+Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for details.
