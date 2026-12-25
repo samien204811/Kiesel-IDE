@@ -30,6 +30,10 @@ compiler integration, and a native AIFS simulation engine.
 It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an independent compiler infrastructure
 being developed to progressively replace external language-processing dependencies.
 
+> **Download (macOS ARM64):** Get the self-contained archive from [GitHub Releases](https://github.com/samien204811/Kiesel-IDE/releases/latest) — look for **`Kiesel-IDE-v0.1.0-preview-macos-arm64.zip`** and **`SHA256SUMS.txt`**.
+
+[![Download macOS ARM64](https://img.shields.io/badge/download-macOS%20ARM64-blue)](https://github.com/samien204811/Kiesel-IDE/releases/tag/v0.1.0-preview)
+
 <div align="center">
 <img src="assets/pipeline.svg" alt="Workflow: Quartz source, compilation, AIFS, native simulator, debugging" width="100%"/>
 </div>
