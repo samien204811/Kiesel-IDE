@@ -84,3 +84,4 @@ CMakeLists.txt.user*
 /build*/
 /.qtcreator/
 dist/
+.dist/

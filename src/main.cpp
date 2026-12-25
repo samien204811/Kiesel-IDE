@@ -45,6 +45,10 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "ui/stb_image.h"
 
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
 namespace fs = std::filesystem;
 
 // ============================================================
@@ -570,7 +574,33 @@ int main() {
 
     namespace fs = std::filesystem;
 
-    fs::path assetPath = fs::absolute("assets");
+
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+
+    io.ConfigMacOSXBehaviors = true;
+
+    kiesel::ui::applyTheme();
+
+    namespace fs = std::filesystem;
+
+    auto resolveAssetPath = []() -> fs::path {
+#ifdef __APPLE__
+        uint32_t size = 0;
+        _NSGetExecutablePath(nullptr, &size);
+        std::string buf(size, '\0');
+        if (_NSGetExecutablePath(buf.data(), &size) == 0) {
+            fs::path exeDir = fs::weakly_canonical(fs::path(buf.c_str())).parent_path();
+            fs::path nextToExe = exeDir / "assets";
+            if (fs::exists(nextToExe)) {
+                return nextToExe;
+            }
+        }
+#endif
+        return fs::absolute("assets");
+    };
+
+    fs::path assetPath = resolveAssetPath();
 
     // ----------------------------------------------------
     // KIESEL UI FONT (INTER)
