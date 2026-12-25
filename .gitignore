@@ -85,3 +85,4 @@ CMakeLists.txt.user*
 /.qtcreator/
 dist/
 .dist/
+internal/
