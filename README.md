@@ -1,9 +1,9 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&height=215&color=0:0B0F17,55:131A2A,100:241B3D&fontColor=F3F6FF&fontAlignY=35&text=KieselIDE&fontSize=56&desc=Quartz%20Editor%20%C2%B7%20Native%20AIFS%20Engine%20%C2%B7%20Time-Travel%20Debugger&descSize=16&descAlignY=61&stroke=7CC4FA&strokeWidth=1.5&animation=twinkling" alt="KieselIDE" width="100%"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&height=215&color=0:0B0F17,55:131A2A,100:241B3D&fontColor=F3F6FF&fontAlignY=35&text=Kiesel%20IDE&fontSize=56&desc=Quartz%20Editor%20%C2%B7%20Native%20AIFS%20Engine%20%C2%B7%20Time-Travel%20Debugger&descSize=16&descAlignY=61&stroke=7CC4FA&strokeWidth=1.5&animation=twinkling" alt="Kiesel IDE" width="100%"/>
 
 <a href="https://github.com/samien204811/Kiesel-IDE/releases/tag/v0.1.0-preview">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=17&duration=2600&pause=950&color=7CC4FA&center=true&vCenter=true&width=720&lines=Native+C%2B%2B+IDE+for+Quartz+programs;Docking+Dear+ImGui+workspace+%2B+OpenGL+3.2;Native+AIFS+execution+%26+trace+history;Deterministic+time-travel+debugging+in+progress" alt="KieselIDE capabilities"/>
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=17&duration=2600&pause=950&color=7CC4FA&center=true&vCenter=true&width=720&lines=Native+C%2B%2B+IDE+for+Quartz+programs;Docking+Dear+ImGui+workspace+%2B+OpenGL+3.2;Native+AIFS+execution+%26+trace+history;Deterministic+time-travel+debugging+in+progress" alt="Kiesel IDE capabilities"/>
 </a>
 
 [![Download macOS ARM64](https://img.shields.io/badge/Download-macOS%20ARM64-2ea043?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/samien204811/Kiesel-IDE/releases/tag/v0.1.0-preview)
@@ -22,7 +22,7 @@
 
 ## Overview
 
-**KieselIDE** is a C++ desktop IDE that brings Quartz development, compilation, AIFS simulation, and debugging into one integrated environment.
+**Kiesel IDE** is a C++ desktop IDE that brings Quartz development, compilation, AIFS simulation, and debugging into one integrated environment.
 
 Built with **Dear ImGui, GLFW, and OpenGL**, it combines a dedicated Quartz source editor, workspace management, compiler integration, and a native AIFS simulation engine. It is part of the broader **Kiesel ecosystem**, alongside **KieselCompiler**, an independent compiler infrastructure being developed to progressively replace external language-processing dependencies.
 
@@ -35,7 +35,7 @@ flowchart LR
 ```
 
 > [!NOTE]
-> Averest currently handles Quartz-to-AIFS compilation, while KieselIDE uses its **own native simulator** to execute the generated AIFS representation. The long-term goal is a workflow that is entirely maintainable within the Kiesel ecosystem.
+> Averest currently handles Quartz-to-AIFS compilation, while Kiese lIDE uses its **own native simulator** to execute the generated AIFS representation. The long-term goal is a workflow that is entirely maintainable within the Kiesel ecosystem.
 
 ---
 
@@ -74,7 +74,7 @@ Download the self-contained archive from [GitHub Releases](https://github.com/sa
 
 ## Architecture
 
-KieselIDE separates the graphical interface from compilation and simulation logic so each subsystem can evolve independently.
+Kiesel IDE separates the graphical interface from compilation and simulation logic so each subsystem can evolve independently.
 
 ```mermaid
 flowchart LR
@@ -149,7 +149,7 @@ flowchart LR
 
 ```mermaid
 timeline
-    title KieselIDE Roadmap
+    title Kiesel IDE Roadmap
     Done: Desktop architecture: ImGui docking: Quartz editor: Workspace and files: Averest workflow: Native AIFS simulator
     Next: AIFS compatibility and semantic correctness: Timeline-based debugging
     Later: Variable inspection and state-change visualization: Structured AIFS explorer
@@ -175,7 +175,7 @@ timeline
 
 ```mermaid
 flowchart LR
-    IDE["KieselIDE<br/>Editor · Workspace · Simulation · Debugger"]
+    IDE["Kiesel IDE<br/>Editor · Workspace · Simulation · Debugger"]
     KC["KieselCompiler<br/>Quartz/AIFS Frontends · Semantic Analysis · IRs"]
     AV["Averest<br/>Current Compiler"]
     IDE -. today .-> AV
@@ -187,7 +187,7 @@ flowchart LR
 
 | Project            | Responsibility                                                                                                              |
 | :----------------- | :-------------------------------------------------------------------------------------------------------------------------- |
-| **KieselIDE**      | Graphical development environment, workspace, simulation interface, and debugging                                           |
+| **Kiesel IDE**      | Graphical development environment, workspace, simulation interface, and debugging                                           |
 | **KieselCompiler** | Independent Quartz frontend, AIFS frontend, semantic analysis, intermediate representations, and compilation infrastructure |
 
 ---
@@ -212,7 +212,7 @@ The project is organized into application, editor, workspace, toolchain, and sim
 <details>
 <summary><b>Project Scope</b></summary>
 
-KieselIDE is an independent implementation of a development environment for the Quartz language. It does not claim authorship of Quartz, the AIFS format, or Averest.
+Kiesel IDE is an independent implementation of a development environment for the Quartz language. It does not claim authorship of Quartz, the AIFS format, or Averest.
 
 Averest currently supplies the Quartz-to-AIFS compilation stage. Kiesel's own simulator handles AIFS execution, and KieselCompiler is being developed as an independent compiler infrastructure.
 
@@ -226,6 +226,6 @@ Licensed under the Apache License, Version 2.0. See [LICENSE](LICENSE) and [NOTI
 
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&height=120&section=footer&color=0:241B3D,50:131A2A,100:0B0F17&stroke=C4A7FF&strokeWidth=1.5&animation=fadeIn" alt="KieselIDE footer" width="100%"/>
+<img src="https://capsule-render.vercel.app/api?type=waving&height=120&section=footer&color=0:241B3D,50:131A2A,100:0B0F17&stroke=C4A7FF&strokeWidth=1.5&animation=fadeIn" alt="Kiesel IDE footer" width="100%"/>
 
 </div>
