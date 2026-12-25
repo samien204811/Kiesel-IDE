@@ -18,7 +18,7 @@ namespace graphstyle {
         return out;
     }
 
-    // A rounded card: coloured header, then one row per changed variable
+    // A rounded card: colored header, then one row per changed variable
     inline std::string card(const std::string &id, const std::string &header,
                             const std::string &rows, const std::string &accent) {
         return "  " + id + R"( [label=<<TABLE BORDER="2" COLOR=")" + accent +

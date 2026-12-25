@@ -88,8 +88,8 @@ namespace kiesel::ui {
         auto p = TextEditor::GetDarkPalette();
         const auto set = [&p](P i, ImU32 v) { p[static_cast<int>(i)] = v; };
 
-        const ImU32 text = IM_COL32(228, 236, 248, 255);
-        const ImU32 muted = IM_COL32(114, 130, 158, 255);
+        constexpr ImU32 text = IM_COL32(228, 236, 248, 255);
+        constexpr ImU32 muted = IM_COL32(114, 130, 158, 255);
 
         set(P::Default, text);
         set(P::Identifier, text);
@@ -136,7 +136,7 @@ namespace kiesel::ui {
         ImDrawList *dl = ImGui::GetWindowDrawList();
         const ImVec2 origin = ImGui::GetWindowPos();
         const float h = ImGui::GetWindowHeight();
-        const float time = static_cast<float>(ImGui::GetTime());
+        const auto time = static_cast<float>(ImGui::GetTime());
 
         // Subtle right hairline separating rail from sidebar.
         dl->AddLine(ImVec2(origin.x + 47.0f, origin.y),

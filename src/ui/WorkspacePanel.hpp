@@ -322,7 +322,7 @@ private:
         int shown = 0;
         bool afterChild = false;
         ImDrawList *dl = ImGui::GetWindowDrawList();
-        const float time = static_cast<float>(ImGui::GetTime());
+        const auto time = static_cast<float>(ImGui::GetTime());
 
         for (const Row &row: rows(state)) {
             if (!query.empty() && row.lower.find(query) == std::string::npos) continue;
@@ -392,9 +392,14 @@ private:
 
             const float rightReserve = showDelete ? 34.0f : (pillW + 12.0f);
             dl->PushClipRect(a, ImVec2(b.x - rightReserve, b.y), true);
-            dl->AddText(ImVec2(tile.x + 34.0f, a.y + (34.0f - ImGui::GetFontSize()) * 0.5f),
-                        ImGui::GetColorU32(selected ? ImGuiCol_Text : ImGuiCol_Text),
-                        row.name.c_str());
+            if (selected)
+                dl->AddText(ImVec2(tile.x + 34.0f, a.y + (34.0f - ImGui::GetFontSize()) * 0.5f),
+                            ImGui::GetColorU32(ImGuiCol_Text),
+                            row.name.c_str());
+            else
+                dl->AddText(ImVec2(tile.x + 34.0f, a.y + (34.0f - ImGui::GetFontSize()) * 0.5f),
+                            ImGui::GetColorU32(ImGuiCol_Text),
+                            row.name.c_str());
             dl->PopClipRect();
 
             if (ImGui::InvisibleButton("row", ImVec2(std::max(30.0f, width - rightReserve), 34.0f)))
@@ -597,7 +602,7 @@ private:
         ImGui::TextWrapped("Changes, staged diffs, branches and history will appear here.");
     }
 
-    static void renderDebug(AppState &state) {
+    static void renderDebug(const AppState &state) {
         const std::string file = state.validatedFile.filename().string();
         heading("Quartz validation", state.validationExecuted ? file.c_str() : "Not run yet");
         if (!state.validationExecuted) {
@@ -605,7 +610,7 @@ private:
             return;
         }
 
-        const ImVec4 good(0.30f, 0.74f, 0.55f, 1.0f), bad(0.93f, 0.38f, 0.40f, 1.0f);
+        constexpr ImVec4 good(0.30f, 0.74f, 0.55f, 1.0f), bad(0.93f, 0.38f, 0.40f, 1.0f);
         const bool ok = state.validationSuccessful;
         const float pulse = 0.5f + 0.5f * std::sin(static_cast<float>(ImGui::GetTime()) * 5.0f);
 

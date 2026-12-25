@@ -41,7 +41,7 @@ public:
             const float mid = (min.x + max.x) * 0.5f;
             const float half = (max.x - min.x) * 0.35f * energy;
             const ImU32 lit = IM_COL32(82, 152, 255, static_cast<int>(130.0f * energy));
-            const ImU32 clear = IM_COL32(82, 152, 255, 0);
+            constexpr ImU32 clear = IM_COL32(82, 152, 255, 0);
             dl->AddRectFilledMultiColor(ImVec2(mid - half, min.y), ImVec2(mid, min.y + 1.5f),
                                         clear, lit, lit, clear);
             dl->AddRectFilledMultiColor(ImVec2(mid, min.y), ImVec2(mid + half, min.y + 1.5f),
@@ -50,10 +50,10 @@ public:
 
         const float t = static_cast<float>(ImGui::GetTime() - savedAt) / 0.35f;
         if (t >= 0.0f && t < 1.0f) {
-            const float band = 110.0f;
+            constexpr float band = 110.0f;
             const float x = min.x - band + (max.x - min.x + band) * t;
-            const ImU32 clear = IM_COL32(66, 214, 152, 0);
-            const ImU32 lit = IM_COL32(66, 214, 152, 26);
+            constexpr ImU32 clear = IM_COL32(66, 214, 152, 0);
+            constexpr ImU32 lit = IM_COL32(66, 214, 152, 26);
             dl->AddRectFilledMultiColor(ImVec2(x, min.y), ImVec2(x + band, max.y),
                                         clear, lit, lit, clear);
         }

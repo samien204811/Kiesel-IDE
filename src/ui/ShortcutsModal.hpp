@@ -65,7 +65,7 @@ public:
                           IM_COL32(5, 9, 18, 145));
 
         const float cardW = std::min(680.0f, vp->Size.x - 48.0f);
-        const float cardH = 330.0f;
+        constexpr float cardH = 330.0f;
         const ImVec2 p0(vp->Pos.x + (vp->Size.x - cardW) * 0.5f,
                         vp->Pos.y + (vp->Size.y - cardH) * 0.5f);
         const ImVec2 p1(p0.x + cardW, p0.y + cardH);
@@ -93,7 +93,7 @@ public:
                           IM_COL32(115, 175, 255, 220),
                           2.0f);
 
-        const float padX = 22.0f;
+        constexpr float padX = 22.0f;
         const float topY = p0.y + 18.0f;
         fg->AddText(ImVec2(p0.x + padX, topY),
                     IM_COL32(236, 244, 255, 255),
@@ -111,9 +111,9 @@ public:
                     IM_COL32(110, 155, 240, 65),
                     1.0f);
 
-        const float colGap = 28.0f;
+        constexpr float colGap = 28.0f;
         const float colW = (cardW - padX * 2.0f - colGap) * 0.5f;
-        const float rowH = 38.0f;
+        constexpr float rowH = 38.0f;
 
         auto drawColumn = [&](const auto &rows, float colX) {
             for (size_t i = 0; i < rows.size(); ++i) {
@@ -126,7 +126,7 @@ public:
 
                 const ImVec2 kSz = ImGui::CalcTextSize(r.keys);
                 const float badgeW = kSz.x + 16.0f;
-                const float badgeH = 24.0f;
+                constexpr float badgeH = 24.0f;
                 const ImVec2 b0(colX + colW - badgeW, y + 2.0f);
                 const ImVec2 b1(colX + colW, y + 2.0f + badgeH);
 

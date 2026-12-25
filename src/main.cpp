@@ -61,13 +61,15 @@ static constexpr int DEFAULT_SIMULATION_STEPS = 10;
 // PROCESS RESULT
 // ============================================================
 
-struct CommandResult {
-    int exitCode = -1;
-    bool started = false;
-    bool terminatedBySignal = false;
-    int signalNumber = 0;
-    std::string output;
-};
+namespace {
+    struct CommandResult {
+        int exitCode = -1;
+        bool started = false;
+        bool terminatedBySignal = false;
+        int signalNumber = 0;
+        std::string output;
+    };
+}
 
 // ============================================================
 // AVEREST EXECUTABLE DISCOVERY
@@ -498,7 +500,7 @@ static void updateEditorLanguage(const fs::path &file, TextEditor &editor) {
     }
 }
 
-static void handleSaveShortcut(AppState &state, TextEditor &editor, GLFWwindow *window = nullptr) {
+static void handleSaveShortcut(const AppState &state, TextEditor &editor, GLFWwindow *window = nullptr) {
     if (state.currentFile.empty())
         return;
 
@@ -617,7 +619,7 @@ int main() {
     // FONT AWESOME ICON FONT (MERGED INTO INTER)
     // ----------------------------------------------------
 
-    static const ImWchar iconRanges[] = {0xf000, 0xf8ff, 0};
+    static constexpr ImWchar iconRanges[] = {0xf000, 0xf8ff, 0};
 
     ImFontConfig iconConfig;
     iconConfig.MergeMode = true;
@@ -841,7 +843,7 @@ int main() {
         // ----------------------------------------------------
 
         const float totalHeight = ImGui::GetContentRegionAvail().y;
-        const float spacing = ImGui::GetStyle().ItemSpacing.x;
+        ImGui::GetStyle().ItemSpacing.x;
 
         // ----------------------------------------------------
         // ACTIVITY BAR
@@ -875,13 +877,13 @@ int main() {
         ImGui::BeginChild("MainWorkspace", ImVec2(0.0f, 0.0f), false, ImGuiWindowFlags_NoScrollbar);
 
         const float workspaceHeight = ImGui::GetContentRegionAvail().y;
-        const float splitterHeight = 6.0f;
-        const float minimumEditorHeight = 180.0f;
-        const float minimumConsoleHeight = 100.0f;
+        constexpr float splitterHeight = 6.0f;
 
         float editorHeight = workspaceHeight;
 
         if (state.showBottomPanel) {
+            constexpr float minimumConsoleHeight = 100.0f;
+            constexpr float minimumEditorHeight = 180.0f;
             // Keep the console height within sensible limits.
             state.bottomPanelHeight = std::clamp(state.bottomPanelHeight,
                                                  minimumConsoleHeight,

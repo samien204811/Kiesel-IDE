@@ -13,14 +13,14 @@
 
 class ProblemsPanel {
 public:
-    static void render(AppState &state) {
+    static void render(const AppState &state) {
         ImGui::Text("PROBLEMS");
         ImGui::Separator();
 
         const auto &all = collectProblems(state.consoleLog);
 
-        const ImVec4 errorColor(0.90f, 0.42f, 0.42f, 1.0f);
-        const ImVec4 warningColor(0.90f, 0.60f, 0.30f, 1.0f);
+        constexpr ImVec4 errorColor(0.90f, 0.42f, 0.42f, 1.0f);
+        constexpr ImVec4 warningColor(0.90f, 0.60f, 0.30f, 1.0f);
 
         std::size_t errors = 0;
         std::size_t warnings = 0;
@@ -317,21 +317,21 @@ private:
 
         // 1. GCC / Clang
         // file.cpp:12:5: error: message
-        static const Key gnu[] = {
+        static constexpr Key gnu[] = {
             {": fatal error:", Severity::Error},
             {": error:", Severity::Error},
             {": warning:", Severity::Warning}
         };
 
-        for (const Key &k: gnu) {
-            const auto pos = low.find(k.text);
+        for (const auto &[text, severity]: gnu) {
+            const auto pos = low.find(text);
 
             if (pos != std::string::npos && pos > 0) {
-                out.severity = k.severity;
+                out.severity = severity;
 
                 parseGnuLocation(line.substr(0, pos), out);
 
-                out.message = trimmed(line.substr(pos + std::string(k.text).size()));
+                out.message = trimmed(line.substr(pos + std::string(text).size()));
 
                 return true;
             }
@@ -339,7 +339,7 @@ private:
 
         // 2. MSVC
         // file.cpp(12,5): error C2065: message
-        static const Key msvc[] = {
+        static constexpr Key msvc[] = {
             {"): fatal error ", Severity::Error},
             {"): error ", Severity::Error},
             {"): warning ", Severity::Warning}
@@ -413,7 +413,7 @@ private:
 
         // 4. Embedded diagnostics
         // Quartz parser error: unexpected token at line 4, column 7
-        static const Key embedded[] = {{"error:", Severity::Error}, {"warning:", Severity::Warning}};
+        static constexpr Key embedded[] = {{"error:", Severity::Error}, {"warning:", Severity::Warning}};
 
         for (const Key &k: embedded) {
             if (low.find(k.text) != std::string::npos) {

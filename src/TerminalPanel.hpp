@@ -20,7 +20,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <cmath>
-#include <cstdio>
 
 #endif
 
@@ -57,7 +56,7 @@ public:
         wasBusy = busy;
 
         const ImVec4 bg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
-        const ImVec4 blue(0.26f, 0.59f, 0.98f, 1.0f), good(0.30f, 0.74f, 0.55f, 1.0f),
+        constexpr ImVec4 blue(0.26f, 0.59f, 0.98f, 1.0f), good(0.30f, 0.74f, 0.55f, 1.0f),
                 bad(0.93f, 0.38f, 0.40f, 1.0f);
         const ImVec4 state = busy ? blue : failed ? bad : good;
 

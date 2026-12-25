@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <vector>
 
 #include <GLFW/glfw3.h>
@@ -111,10 +110,10 @@ namespace detail {
 
     // Lemniscate split into two open strands crossing at (0, 0).
     inline std::vector<Vec2> buildStrand(int which, int samples, float halfSpan, float yScale) {
-        constexpr float kPi = 3.14159265358979323846f;
         std::vector<Vec2> pts(static_cast<size_t>(samples) + 1);
 
         for (int i = 0; i <= samples; ++i) {
+            constexpr float kPi = 3.14159265358979323846f;
             const float t = kPi * static_cast<float>(which)
                             + kPi * static_cast<float>(i) / static_cast<float>(samples);
             const float s = std::sin(t);
@@ -237,11 +236,6 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
     constexpr int kSamples = 256;
     constexpr float kHalfSpan = 0.64f;
     constexpr float kYScale = 1.35f;
-    constexpr float kWMin = 0.042f;
-    constexpr float kWMax = 0.082f;
-    constexpr float kGap = 0.032f;
-    constexpr float kBadgeHalf = 0.90f;
-    constexpr float kBadgeR = 0.30f;
 
     const detail::Palette pal = detail::makePalette(theme);
     const std::vector<detail::Vec2> strandA = detail::buildStrand(0, kSamples, kHalfSpan, kYScale);
@@ -254,6 +248,11 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
         const float ny = (2.0f * (static_cast<float>(y) + 0.5f) * invSize) - 1.0f;
 
         for (int x = 0; x < size; ++x) {
+            constexpr float kBadgeHalf = 0.90f;
+            constexpr float kBadgeR = 0.30f;
+            constexpr float kWMax = 0.082f;
+            constexpr float kGap = 0.032f;
+            constexpr float kWMin = 0.042f;
             const float nx = (2.0f * (static_cast<float>(x) + 0.5f) * invSize) - 1.0f;
 
             const float dBox = detail::sdRoundedBox(nx, ny, kBadgeHalf, kBadgeHalf, kBadgeR);

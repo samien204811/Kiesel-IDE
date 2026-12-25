@@ -14,14 +14,9 @@
 #include <AudioToolbox/AudioToolbox.h>
 #include <atomic>
 #include <chrono>
-#include <cstring>
 #include <thread>
 #endif
 
-// Timeline (seconds)
-//   0.20  a point of light draws the infinity symbol
-//   1.50  the loop closes: one pulse of light, KIESEL resolves
-//   2.70  fade into the workspace (click, Space, Enter or Esc skips)
 namespace SplashScreen {
     namespace detail {
         constexpr float kDrawStart = 0.20f, kClose = 1.50f;
@@ -32,7 +27,7 @@ namespace SplashScreen {
 
         inline float clamp01(float x) { return ImClamp(x, 0.0f, 1.0f); }
 
-        inline float easeOut(float t, float start, float length) {
+        inline float easeOut(const float t, float start, float length) {
             const float x = 1.0f - clamp01((t - start) / std::max(0.0001f, length));
             return 1.0f - x * x * x * x;
         }
@@ -57,7 +52,7 @@ namespace SplashScreen {
                 const float f = static_cast<float>(k) / rings;
                 const ImU32 col = rgba(r, g, b, a * std::pow(1.0f - f, 2.2f));
                 for (int i = 0; i < n; ++i) {
-                    const float an = kTau * i / n;
+                    const float an = kTau * i / n; // NOLINT(*-narrowing-conversions)
                     dl->PrimWriteVtx(ImVec2(c.x + std::cos(an) * rx * f, c.y + std::sin(an) * ry * f), uv, col);
                 }
             }
@@ -71,11 +66,11 @@ namespace SplashScreen {
             }
         }
 
-        // One cross-section of the ribbon: centre, unit normal, half width, colour
+        // One cross-section of the ribbon: center, unit normal, half width, color
         struct Node {
             ImVec2 p, n;
-            float w;
-            int r, g, b;
+            float w{};
+            int r{}, g{}, b{};
         };
 
         // A smooth mesh between two nodes. Offsets are in half widths (-1 to 1).
@@ -197,10 +192,10 @@ namespace SplashScreen {
             const float sweep = pos.x - width + easeInOut(t, start + 0.2f, 0.9f) * width * 2.0f;
             for (int i = 0; text[i]; ++i) {
                 const float w = font->CalcTextSizeA(size, FLT_MAX, 0.0f, text + i, text + i + 1).x;
-                const float in = easeOut(t, start + i * 0.035f, 0.5f);
+                const float in = easeOut(t, start + i * 0.035f, 0.5f); // NOLINT(*-narrowing-conversions)
                 const float d = (x + w * 0.5f - sweep) / std::max(1.0f, size);
                 const float shine = std::exp(-d * d);
-                const auto lift = [&](int c) { return c + static_cast<int>((255 - c) * shine); };
+                const auto lift = [&](int c) { return c + static_cast<int>((255 - c) * shine); }; // NOLINT(*-narrowing-conversions)
                 dl->AddText(font, size, ImVec2(x, pos.y + (1.0f - in) * size * 0.3f),
                             rgba(lift(r), lift(g), lift(b), in * alpha), text + i, text + i + 1);
                 x += w + spacing;
@@ -217,7 +212,7 @@ namespace SplashScreen {
                 constexpr double kSampleRate = 44100.0;
                 constexpr double kDuration = 3.25;
                 constexpr double kTwoPi = 6.28318530717958647692;
-                const auto totalFrames = static_cast<size_t>(kSampleRate * kDuration);
+                constexpr auto totalFrames = static_cast<size_t>(kSampleRate * kDuration);
                 std::vector<float> samples(totalFrames, 0.0f);
 
                 const auto addPartial = [&](double start, double dur, double freq, double amp,
@@ -225,7 +220,7 @@ namespace SplashScreen {
                     const auto i0 = static_cast<size_t>(start * kSampleRate);
                     const size_t i1 = std::min(totalFrames, static_cast<size_t>((start + dur) * kSampleRate));
                     for (size_t i = i0; i < i1; ++i) {
-                        const double t = (i - i0) / kSampleRate;
+                        const double t = (i - i0) / kSampleRate; // NOLINT(*-narrowing-conversions)
                         const double rel = std::min(1.0, (dur - t) / 0.14);
                         const double env = std::min(1.0, t / std::max(0.001, attack))
                                            * std::exp(-t * decay) * rel;
@@ -255,11 +250,11 @@ namespace SplashScreen {
 
                 // 3. Tactile sub-thump + airy transient on closure (t = 1.50s)
                 {
-                    const auto i0 = static_cast<size_t>(1.50 * kSampleRate);
-                    const auto i1 = std::min(totalFrames, static_cast<size_t>(2.45 * kSampleRate));
+                    constexpr auto i0 = static_cast<size_t>(1.50 * kSampleRate);
+                    constexpr auto i1 = std::min(totalFrames, static_cast<size_t>(2.45 * kSampleRate));
                     double phase = 0.0;
                     for (size_t i = i0; i < i1; ++i) {
-                        const double t = (i - i0) / kSampleRate;
+                        const double t = (i - i0) / kSampleRate; // NOLINT(*-narrowing-conversions)
                         const double f = 55.0 + 78.0 * std::exp(-t * 14.0);
                         phase += kTwoPi * f / kSampleRate;
                         const double env = std::exp(-t * 5.2);
@@ -274,8 +269,8 @@ namespace SplashScreen {
                 addPartial(1.58, 1.45, 1174.66, 0.028, 0.01, 2.60, 1.0008); // D6
 
                 // 5. Crisp tape-style ping-pong echo (single tap + damped second tap)
-                const auto tap1 = static_cast<size_t>(0.17 * kSampleRate);
-                const auto tap2 = static_cast<size_t>(0.34 * kSampleRate);
+                constexpr auto tap1 = static_cast<size_t>(0.17 * kSampleRate);
+                constexpr auto tap2 = static_cast<size_t>(0.34 * kSampleRate);
                 for (size_t i = tap2; i < totalFrames; ++i) {
                     samples[i] += samples[i - tap1] * 0.16f + samples[i - tap2] * 0.06f;
                 }
@@ -284,7 +279,7 @@ namespace SplashScreen {
                 float peak = 0.0f;
                 for (float v: samples) peak = std::max(peak, std::fabs(v));
                 const float gain = peak > 0.0f ? 0.65f / peak : 0.0f;
-                const auto fade = static_cast<size_t>(0.38 * kSampleRate);
+                constexpr auto fade = static_cast<size_t>(0.38 * kSampleRate);
                 for (size_t i = 0; i < totalFrames; ++i) {
                     const float tail = std::min(1.0f, static_cast<float>(totalFrames - i) / fade);
                     samples[i] = std::tanh(samples[i] * gain * tail * 1.15f) * 0.85f;
@@ -397,7 +392,7 @@ namespace SplashScreen {
         softGlow(draw, mark, 210.0f * s, 115.0f * s, 115, 185, 255,
                  (0.07f + 0.18f * pulse) * alpha);
 
-        // Hairline corner frame + center reticle ticks
+        // Hairline corner frame + center reticule ticks
         const float open = 1.0f + 0.14f * (1.0f - easeOut(t, 0.1f, 1.4f)) + 0.05f * exitP;
         const float halfW = 205.0f * s * open, halfH = 122.0f * s * open, tick = 12.0f * s;
         const ImU32 hair = rgba(155, 180, 224, 0.30f * easeOut(t, 0.1f, 0.8f) * alpha);
@@ -426,8 +421,8 @@ namespace SplashScreen {
         // Fine motes released on closure with gentle drift
         if (since > 0.0f) {
             for (int i = 0; i < 56; ++i) {
-                const float an = kTau * std::fmod(i * 0.618034f, 1.0f);
-                const float v = std::fmod(i * 0.754877f, 1.0f);
+                const float an = kTau * std::fmod(i * 0.618034f, 1.0f); // NOLINT(*-narrowing-conversions)
+                const float v = std::fmod(i * 0.754877f, 1.0f); // NOLINT(*-narrowing-conversions)
                 const float d = easeOut(since, 0.0f, 1.75f);
                 const float driftY = -12.0f * v * since;
                 const ImVec2 p(mark.x + std::cos(an) * (150.0f + (62.0f + 180.0f * v) * d) * s,

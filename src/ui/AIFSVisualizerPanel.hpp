@@ -21,7 +21,7 @@ private:
 
     static constexpr float kPad = 16.0f;
 
-    // Semantic colours. Everything else comes from the active ImGui theme.
+    // Semantic colors. Everything else comes from the active ImGui theme.
     static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; } // selection (ImGui-style blue)
     static ImVec4 positive() { return {0.36f, 0.78f, 0.58f, 1.0f}; } // changed / high
     static ImVec4 signal() { return {0.45f, 0.68f, 0.95f, 1.0f}; } // integer series
@@ -315,7 +315,7 @@ private:
                 m.edges.push_back({from, to, label, 0, {}});
                 edge = m.edges.end() - 1;
             }
-            edge->count++;
+            ++edge->count;
             edge->frames.push_back(i);
         }
 
@@ -729,7 +729,7 @@ private:
                 return 0.5f;
             };
 
-            // Guide lines (high / low)
+            // guidelines (high / low)
             const float yHigh = chartTop + 0.15f * chartHeight;
             const float yLow = chartTop + 0.85f * chartHeight;
 
@@ -869,7 +869,7 @@ private:
         return changing;
     }
 
-    static void variableInspector(AppState &state) {
+    static void variableInspector(const AppState &state) {
         const auto &result = *state.simulation;
         const auto &trace = result.trace;
 

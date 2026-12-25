@@ -94,7 +94,7 @@ private:
 
     struct State {
         bool inBlock = false; // inside /* ... */
-        std::string rawEnd;   // closer of an open raw string, e.g. )x"
+        std::string rawEnd;   // closer of an open raw string, e.g. x
         char quote = 0;       // quote of a backslash-continued string
         bool inMacro = false;
         bool off = false;     // clang-format off

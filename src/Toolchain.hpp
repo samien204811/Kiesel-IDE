@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cerrno>
-#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -105,9 +104,8 @@ namespace kiesel {
             close(pipeFD[1]);
 
             char buffer[4096];
-            ssize_t bytesRead = 0;
             while (true) {
-                bytesRead = read(pipeFD[0], buffer, sizeof(buffer));
+                ssize_t bytesRead = read(pipeFD[0], buffer, sizeof(buffer));
                 if (bytesRead > 0) {
                     result.output.append(buffer, static_cast<std::size_t>(bytesRead));
                 } else if (bytesRead < 0 && errno == EINTR) {
@@ -119,7 +117,7 @@ namespace kiesel {
             close(pipeFD[0]);
 
             int status = 0;
-            pid_t waited = -1;
+            pid_t waited;
             do {
                 waited = waitpid(pid, &status, 0);
             } while (waited < 0 && errno == EINTR);
@@ -307,7 +305,7 @@ namespace kiesel {
 
             std::vector<std::string> args = {"-simul", qrzFile.filename().string(), "-all", "-log"};
             if (steps > 0) {
-                args.push_back("-steps");
+                args.emplace_back("-steps");
                 args.push_back(std::to_string(steps));
             }
 

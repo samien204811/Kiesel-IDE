@@ -2,7 +2,6 @@
 
 #include "AppState.hpp"
 #include "EditorFx.hpp"
-#include "FileManager.hpp"
 #include "FindReplaceOverlay.hpp"
 #include "ImageViewer.hpp"
 #include "ShortcutsModal.hpp"
@@ -15,7 +14,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -450,8 +448,7 @@ public:
             const bool editorFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
             if (editorFocused && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
                 ImGuiIO &io = ImGui::GetIO();
-                const bool command = io.KeyCtrl || io.KeySuper;
-                if (command) {
+                if (const bool command = io.KeyCtrl || io.KeySuper) {
                     if (ImGui::IsKeyPressed(ImGuiKey_S, false)) ToolbarPanel::requestSave();
                     const bool editorHandles = io.ConfigMacOSXBehaviors ? io.KeySuper : io.KeyCtrl;
                     if (!editorHandles) {
@@ -556,7 +553,7 @@ public:
             const char *label = on ? "X-RAY LIVE" : "X-Ray";
             const std::string pillText = std::string(icon) + "  " + label;
 
-            const ImVec2 pillPad(11.0f, 3.0f);
+            constexpr ImVec2 pillPad(11.0f, 3.0f);
             const ImVec2 textSz = ImGui::CalcTextSize(pillText.c_str());
             const ImVec2 pillSize(textSz.x + pillPad.x * 2.0f + (on ? 14.0f : 0.0f),
                                   std::max(22.0f, textSz.y + pillPad.y * 2.0f));

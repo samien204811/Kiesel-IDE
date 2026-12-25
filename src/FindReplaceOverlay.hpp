@@ -207,7 +207,7 @@ public:
             }
             ImGui::SameLine();
 
-            const float rightControlsWidth = kBtn * 5 + 78.0f + 4.0f * 6;
+            constexpr float rightControlsWidth = kBtn * 5 + 78.0f + 4.0f * 6;
             const float inputWidth = std::max(100.0f, ImGui::GetContentRegionAvail().x - rightControlsWidth);
 
             if (st.focusInput) {
@@ -303,7 +303,7 @@ public:
                 ImGui::Dummy(ImVec2(kBtn, kBtn));
                 ImGui::SameLine();
 
-                const float replaceButtonsWidth = 34.0f * 2 + 4.0f * 2;
+                constexpr float replaceButtonsWidth = 34.0f * 2 + 4.0f * 2;
                 const float replaceInputWidth = std::max(100.0f,
                                                          ImGui::GetContentRegionAvail().x - replaceButtonsWidth);
 

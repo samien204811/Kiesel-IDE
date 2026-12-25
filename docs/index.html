@@ -85,7 +85,7 @@
         h1,
         h2,
         h3 {
-            font-family: var(--serif);
+            font-family: var(--serif),serif;
             font-weight: 300;
             letter-spacing: -0.02em;
             margin: 0;
@@ -606,7 +606,7 @@
             gap: 9px;
             padding: 7px 10px;
             border-radius: 6px;
-            font-family: var(--mono);
+            font-family: var(--mono),monospace;
             font-size: 12px;
         }
 
@@ -680,9 +680,9 @@
         .vt { margin: 14px 0 12px; font-size: 13px; color: var(--mu); line-height: 1.5; }
         .vt b { color: var(--tx-sub); font-weight: 500; }
         .am { color: var(--accent-bright); }
-        .cl { cursor: pointer; }
+
         svg.tl { cursor: crosshair; }
-        .tl text { font-family: var(--mono); }
+        .tl text { font-family: var(--mono),monospace; }
         #ph { transition: transform 0.4s cubic-bezier(0.3, 0.8, 0.3, 1); }
 
         .chk {
@@ -706,7 +706,7 @@
             background: var(--icon-bg);
         }
 
-        table.vt2 { font-size: 14px; font-family: var(--mono); }
+        table.vt2 { font-size: 14px; font-family: var(--mono),monospace; }
 
         .vt2 th {
             font: 500 13px var(--mono);
@@ -733,7 +733,7 @@
             border: 1px solid var(--line);
             border-radius: 8px;
             padding: 16px 18px;
-            font: 13.5px/1.7 var(--mono);
+            font: 14px/1.7 var(--mono);
             color: var(--tx-sub);
             overflow-x: auto;
             margin: 0;
@@ -792,12 +792,6 @@
             transition: all 0.4s;
         }
 
-        .pipe .s.active::before {
-            border-color: var(--accent);
-            background: var(--accent);
-            box-shadow: 0 0 12px rgba(99, 179, 237, 0.55);
-        }
-
         .pipe h3 { margin-bottom: 6px; }
         .pipe p { color: var(--mu); margin: 0; }
 
@@ -848,7 +842,7 @@
         }
 
         .arch svg { display: block; width: 100%; min-width: 700px; height: auto; }
-        .arch text { font-family: var(--mono); }
+        .arch text { font-family: var(--mono),monospace; }
         .dash { stroke-dasharray: 6 5; animation: dash 1.4s linear infinite; }
 
         @keyframes dash { to { stroke-dashoffset: -22; } }
@@ -1219,7 +1213,7 @@ digraph blackbox {
                 <p class="mu" style="margin-top:18px">Quartz programs reward tight feedback loops between source edits,
                     compiler diagnostics, and state-space traces.</p>
                 <div class="note">
-                    <strong>Design constraint:</strong> Keep the editor surface responsive even when re-parsing large
+                    <strong>Design constraint:</strong> Keep the editor surface responsive even when reparsing large
                     <code>.aifs</code> traces or reloading high-resolution Graphviz exports.
                 </div>
             </div>

@@ -38,9 +38,9 @@ namespace KieselLogo {
     // Straight-alpha RGBA: crystal on a deep-blue rounded square (macOS icon grid)
     inline std::vector<uint8_t> makeIconRGBA(int size = 1024) {
         std::vector<uint8_t> out(static_cast<size_t>(size) * size * 4, 0);
-        constexpr int ss = 3;
         for (int py = 0; py < size; ++py) {
             for (int px = 0; px < size; ++px) {
+                constexpr int ss = 3;
                 float r = 0, g = 0, b = 0;
                 int hits = 0;
                 for (int i = 0; i < ss * ss; ++i) {

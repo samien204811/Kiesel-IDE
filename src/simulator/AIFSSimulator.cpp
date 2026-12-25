@@ -383,7 +383,7 @@ namespace kiesel::sim {
                     return "true";
                 if (value == "false" || value == "0")
                     return "false";
-                return value;
+                return value; // NOLINT(*-no-automatic-move)
             }
 
             if (node.name == "intConst") {
@@ -397,7 +397,7 @@ namespace kiesel::sim {
                 try {
                     return std::to_string(std::stoll(value, nullptr, binary ? 2 : 10));
                 } catch (...) {
-                    return value;
+                    return value; // NOLINT(*-no-automatic-move)
                 }
             }
 

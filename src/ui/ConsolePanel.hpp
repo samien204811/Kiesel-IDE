@@ -80,7 +80,7 @@ private:
     static void pushTheme() {
         const ImVec4 well = mix(windowBg(), accent(), 0.07f);
         const struct {
-            ImGuiCol id;
+            ImGuiCol id{};
             ImVec4 color;
         } colors[kColors] = {
             {ImGuiCol_Button, alpha(accent(), 0.14f)},
@@ -153,7 +153,7 @@ private:
     static constexpr int kTabs = 5;
 
     static int tabIndex(Tab tab) {
-        const Tab order[kTabs] = {Tab::Problems, Tab::Output, Tab::DebugConsole, Tab::Terminal, Tab::Simulation};
+        constexpr Tab order[kTabs] = {Tab::Problems, Tab::Output, Tab::DebugConsole, Tab::Terminal, Tab::Simulation};
         for (int i = 0; i < kTabs; ++i)
             if (order[i] == tab) return i;
         return 0;
@@ -172,7 +172,7 @@ private:
 
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         const float barW = ImGui::GetContentRegionAvail().x, barH = 42.0f;
-        const float time = static_cast<float>(ImGui::GetTime());
+        const auto time = static_cast<float>(ImGui::GetTime());
         ImDrawList *dl = ImGui::GetWindowDrawList();
 
         float x[kTabs], w[kTabs], cursor = 10.0f;
@@ -262,7 +262,7 @@ private:
             std::size_t end = log.find('\n', pos);
             if (end == std::string_view::npos) end = log.size();
             const std::string_view line = log.substr(pos, end - pos);
-            if (filter.empty() || line.find(filter) != std::string_view::npos) {
+            if (line.find(filter) != std::string_view::npos) {
                 lines.push_back(line);
                 filtered.append(line).push_back('\n');
             }
@@ -300,7 +300,7 @@ private:
     }
 
     // ---------------- Quartz validation ----------------
-    static void renderValidation(AppState &state, GLFWwindow *window) {
+    static void renderValidation(const AppState &state, GLFWwindow *window) {
         title("Quartz Validation");
         if (!state.validationExecuted) {
             endHeader();

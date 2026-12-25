@@ -131,7 +131,7 @@ namespace SimulationController {
         }
     } // namespace detail
 
-    inline void simulateAifs(AppState &state, TextEditor &editor) {
+    inline void simulateAifs(AppState &state, const TextEditor &editor) {
         state.resetSimulation();
         if (state.currentFile.empty()) {
             state.appendLog("[Kiesel] No active file.\n");
@@ -153,7 +153,7 @@ namespace SimulationController {
         detail::runAifsFile(state, aifs, aifs);
     }
 
-    inline void simulate(AppState &state, TextEditor &editor) {
+    inline void simulate(AppState &state, const TextEditor &editor) {
         state.resetSimulation();
         if (state.currentFile.empty()) {
             state.appendLog("[Kiesel] No active file.\n");

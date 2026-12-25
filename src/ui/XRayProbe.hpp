@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -129,7 +128,7 @@ public:
                 tag.text += "  ";
             tag.text += name + "=" + lit->second + (isChanged ? "*" : "");
             if (!tag.meta.empty())
-                tag.meta += "\n";
+                tag.meta += '\n';
             tag.meta += name + " = " + lit->second;
             tag.changed |= isChanged;
         }
@@ -153,7 +152,7 @@ public:
                 continue;
 
             const ImVec2 size = ImGui::CalcTextSize(tag.text.c_str());
-            const float padX = 8.0f;
+            constexpr float padX = 8.0f;
             const float x0 = max.x - size.x - padX * 2.0f - 22.0f;
             const float x1 = x0 + size.x + padX * 2.0f;
             const ImVec2 r0(x0, y + 1.0f);
@@ -286,7 +285,7 @@ public:
             return;
 
         const float availW = ImGui::GetContentRegionAvail().x;
-        const float labelW = 108.0f;
+        constexpr float labelW = 108.0f;
         const float plotW = std::max(60.0f, availW - labelW - 16.0f);
 
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(23, 25, 28, 252));
@@ -345,9 +344,9 @@ public:
                 dl->AddLine(ImVec2(x0, y), ImVec2(x1, y), stroke, 2.0f);
 
                 if (t + 1 < steps) {
-                    const auto &nextFrame = st.result.trace[static_cast<size_t>(t + 1)];
-                    const auto nit = nextFrame.state.values.find(name);
-                    const std::string nextStr = (nit != nextFrame.state.values.end())
+                    const auto &[step, state, changedVariables, transitionGuards] = st.result.trace[static_cast<size_t>(t + 1)];
+                    const auto nit = state.values.find(name);
+                    const std::string nextStr = (nit != state.values.end())
                                                     ? kiesel::sim::valueToString(nit->second)
                                                     : "0";
                     const float ny = loY - sampleNorm(nextStr) * (loY - hiY);
