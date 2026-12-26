@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 #include <GLFW/glfw3.h>
@@ -39,6 +40,7 @@ namespace detail {
         Rgb inkA;
         Rgb inkB;
         Rgb accent;
+        Rgb caustic;
         Rgb shadow;
         Rgb highlight;
     };
@@ -46,29 +48,31 @@ namespace detail {
     inline Palette makePalette(IconTheme theme) {
         if (theme == IconTheme::Obsidian) {
             return {
-                {0.155f, 0.145f, 0.165f}, // badgeTop
-                {0.105f, 0.098f, 0.115f}, // badgeMid
-                {0.058f, 0.054f, 0.064f}, // badgeBottom
-                {0.46f, 0.39f, 0.56f}, // rimOuter
-                {0.96f, 0.58f, 0.24f}, // rimInner
-                {0.96f, 0.92f, 0.86f}, // inkA
-                {0.34f, 0.78f, 0.98f}, // inkB
-                {0.98f, 0.44f, 0.22f}, // accent (spiced ember)
-                {0.0f, 0.0f, 0.0f}, // shadow
-                {1.0f, 0.93f, 0.82f} // highlight
+                {0.052f, 0.064f, 0.132f}, // badgeTop
+                {0.028f, 0.036f, 0.086f}, // badgeMid
+                {0.012f, 0.016f, 0.044f}, // badgeBottom
+                {0.34f, 0.54f, 0.98f}, // rimOuter
+                {0.58f, 0.96f, 1.00f}, // rimInner (ice-cyan bevel)
+                {0.20f, 0.56f, 1.00f}, // inkA (electric cobalt)
+                {0.10f, 0.95f, 0.88f}, // inkB (hyper cyan-mint)
+                {0.76f, 0.34f, 1.00f}, // accent (neon violet)
+                {0.62f, 0.92f, 1.00f}, // caustic (prismatic glint)
+                {0.00f, 0.00f, 0.02f}, // shadow
+                {0.96f, 0.99f, 1.00f} // highlight
             };
         }
         return {
-            {0.985f, 0.965f, 0.928f}, // badgeTop
-            {0.942f, 0.906f, 0.854f}, // badgeMid
-            {0.872f, 0.818f, 0.758f}, // badgeBottom
-            {0.62f, 0.48f, 0.36f}, // rimOuter
-            {0.95f, 0.56f, 0.22f}, // rimInner
-            {0.13f, 0.12f, 0.15f}, // inkA
-            {0.14f, 0.46f, 0.78f}, // inkB
-            {0.92f, 0.36f, 0.14f}, // accent (vermilion spice)
-            {0.24f, 0.15f, 0.10f}, // shadow
-            {1.0f, 0.96f, 0.88f} // highlight
+            {0.945f, 0.968f, 1.000f}, // badgeTop
+            {0.865f, 0.912f, 0.982f}, // badgeMid
+            {0.760f, 0.830f, 0.945f}, // badgeBottom
+            {0.26f, 0.50f, 0.94f}, // rimOuter
+            {0.08f, 0.78f, 0.96f}, // rimInner
+            {0.12f, 0.42f, 0.96f}, // inkA
+            {0.04f, 0.76f, 0.82f}, // inkB
+            {0.60f, 0.24f, 0.98f}, // accent
+            {0.48f, 0.86f, 1.00f}, // caustic
+            {0.05f, 0.10f, 0.26f}, // shadow
+            {1.00f, 1.00f, 1.00f} // highlight
         };
     }
 
@@ -87,6 +91,15 @@ namespace detail {
 
     inline Rgb mix(const Rgb &a, const Rgb &b, float t) {
         return {lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t)};
+    }
+
+    inline Rgb screen(const Rgb &a, const Rgb &b, float amount) {
+        const Rgb s{
+            1.0f - (1.0f - a.r) * (1.0f - b.r),
+            1.0f - (1.0f - a.g) * (1.0f - b.g),
+            1.0f - (1.0f - a.b) * (1.0f - b.b)
+        };
+        return mix(a, s, clamp01(amount));
     }
 
     inline Rgb shade(const Rgb &c, float tone) {
@@ -184,20 +197,22 @@ namespace detail {
                            float aa) {
         constexpr float kTwoPi = 6.28318530717958647692f;
 
-        // Tri-stop chromatic flow: cobalt/ink -> vermilion ember -> warm gold at lobes.
+        // Iridescent ribbon flow: cobalt -> cyan-mint -> neon violet lobe accents.
         const float loopT = 0.5f * static_cast<float>(which) + 0.5f * h.u;
-        const float wave = 0.5f + 0.5f * std::sin(kTwoPi * loopT - 0.55f);
-        const float lobeMix = smoothstep(0.18f, 0.85f, std::abs(h.x) / 0.64f);
+        const float wave = 0.5f + 0.5f * std::sin(kTwoPi * loopT - 0.65f);
+        const float lobeSpan = smoothstep(0.16f, 0.82f, std::abs(h.x) / 0.64f);
+        const float crossFocus = 1.0f - smoothstep(0.05f, 0.36f, std::abs(h.x) / 0.64f);
 
-        Rgb base = mix(pal.inkB, pal.inkA, wave);
-        base = mix(base, pal.accent, (1.0f - lobeMix) * 0.65f + (which == 0 ? 0.22f : 0.0f));
+        Rgb base = mix(pal.inkA, pal.inkB, wave);
+        base = mix(base, pal.accent, clamp01(lobeSpan * 0.45f + (which == 1 ? 0.22f : 0.06f)));
+        base = screen(base, pal.caustic, crossFocus * 0.32f);
 
-        // Faceted crystal bevels + crisp outer rim.
+        // Stepped crystalline bevels + crisp outer rim.
         const float f = clamp01(h.dist / w);
         const float soft = std::min(1.5f * aa / w, 0.22f) + 0.012f;
-        const float facet1 = smoothstep(0.26f - soft, 0.26f + soft, f);
-        const float facet2 = smoothstep(0.64f - soft, 0.64f + soft, f);
-        const float fq = 0.48f * facet1 + 0.36f * facet2;
+        const float facet1 = smoothstep(0.24f - soft, 0.24f + soft, f);
+        const float facet2 = smoothstep(0.60f - soft, 0.60f + soft, f);
+        const float fq = 0.52f * facet1 + 0.38f * facet2;
 
         const float nxv = h.ox * fq;
         const float nyv = h.oy * fq;
@@ -207,23 +222,24 @@ namespace detail {
         constexpr float Hx = -0.2445f, Hy = -0.2989f, Hz = 0.9225f;
 
         const float lit = nxv * Lx + nyv * Ly + nzv * Lz;
-        const float spec = std::pow(std::max(nxv * Hx + nyv * Hy + nzv * Hz, 0.0f), 26.0f);
+        const float spec = std::pow(std::max(nxv * Hx + nyv * Hy + nzv * Hz, 0.0f), 20.0f);
 
-        // Static diagonal specular catchlight across the upper-left quadrant.
-        const float diag = clamp01(1.0f - std::abs((0.72f * nx + 0.69f * ny) + 0.22f) / 0.28f);
-        const float edgeOutline = smoothstep(0.84f, 0.99f, f);
+        // Prismatic diagonal catchlight + razor edge accent.
+        const float diagBand = std::exp(-std::pow(((0.74f * nx + 0.67f * ny) + 0.16f) / 0.20f, 2.0f));
+        const float edgeOutline = smoothstep(0.82f, 0.99f, f);
+        const float coreSpine = 1.0f - smoothstep(0.0f, 0.22f, f);
 
-        Rgb c = shade(base, (lit - 0.62f) * 0.55f);
-        c = shade(c, -edgeOutline * 0.22f);
-        c = mix(c, pal.highlight, clamp01(spec * 0.58f + diag * 0.14f));
+        Rgb c = shade(base, (lit - 0.56f) * 0.68f);
+        c = screen(c, pal.highlight, coreSpine * 0.26f);
+        c = shade(c, -edgeOutline * 0.28f);
+        c = screen(c, pal.highlight, clamp01(spec * 0.74f + diagBand * 0.28f));
         return c;
     }
 } // namespace detail
 
-// Static, high-contrast badge icon (no animation or time-based sheen).
 inline GeneratedIcon generateInfinityIcon(int size = 256,
                                           float /*phase*/  = 0.0f,
-                                          IconTheme theme = IconTheme::Paper) {
+                                          IconTheme theme = IconTheme::Obsidian) {
     GeneratedIcon icon;
     if (size <= 0) {
         return icon;
@@ -250,9 +266,9 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
         for (int x = 0; x < size; ++x) {
             constexpr float kBadgeHalf = 0.90f;
             constexpr float kBadgeR = 0.30f;
-            constexpr float kWMax = 0.082f;
-            constexpr float kGap = 0.032f;
-            constexpr float kWMin = 0.042f;
+            constexpr float kWMax = 0.086f;
+            constexpr float kGap = 0.036f;
+            constexpr float kWMin = 0.044f;
             const float nx = (2.0f * (static_cast<float>(x) + 0.5f) * invSize) - 1.0f;
 
             const float dBox = detail::sdRoundedBox(nx, ny, kBadgeHalf, kBadgeHalf, kBadgeR);
@@ -261,36 +277,42 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
                 continue;
             }
 
-            // 1. Multi-stop badge surface + radial spice glow at the crossing.
+            // 1. Multi-stop badge surface + dual-lobe cobalt/violet/cyan underglow.
             const float vT = detail::clamp01((ny + kBadgeHalf) / (2.0f * kBadgeHalf));
             detail::Rgb c = vT < 0.55f
                                 ? detail::mix(pal.badgeTop, pal.badgeMid, vT / 0.55f)
                                 : detail::mix(pal.badgeMid, pal.badgeBottom, (vT - 0.55f) / 0.45f);
 
-            const float coreGlow = std::exp(-((nx * nx) * 7.5f + (ny * ny) * 11.0f));
-            c = detail::mix(c, pal.accent, coreGlow * (theme == IconTheme::Obsidian ? 0.16f : 0.10f));
+            const float coreGlow = std::exp(-((nx * nx) * 5.2f + (ny * ny) * 8.0f));
+            const float leftLobe = std::exp(-(std::pow((nx + 0.42f) * 2.8f, 2.0f) + std::pow(ny * 4.2f, 2.0f)));
+            const float rightLobe = std::exp(-(std::pow((nx - 0.42f) * 2.8f, 2.0f) + std::pow(ny * 4.2f, 2.0f)));
+
+            c = detail::screen(c, pal.inkA, coreGlow * (theme == IconTheme::Obsidian ? 0.32f : 0.16f));
+            c = detail::screen(c, pal.inkB, leftLobe * (theme == IconTheme::Obsidian ? 0.24f : 0.12f));
+            c = detail::screen(c, pal.accent, rightLobe * (theme == IconTheme::Obsidian ? 0.28f : 0.14f));
 
             const float grain = detail::hash2(x, y) - 0.5f;
             c.r += grain * 0.010f;
             c.g += grain * 0.010f;
             c.b += grain * 0.010f;
 
-            // Dual-tone chamfered bezel.
-            const float outerRim = detail::clamp01(1.0f - std::abs(dBox + 0.012f) / 0.013f);
-            const float innerRim = detail::clamp01(1.0f - std::abs(dBox + 0.036f) / 0.011f);
-            c = detail::mix(c, pal.rimOuter, outerRim * 0.72f);
-            c = detail::mix(c, pal.rimInner, innerRim * 0.35f);
+            // Chamfered neon-ice bezel with top-edge specular sheen.
+            const float outerRim = detail::clamp01(1.0f - std::abs(dBox + 0.011f) / 0.012f);
+            const float innerRim = detail::clamp01(1.0f - std::abs(dBox + 0.034f) / 0.011f);
+            const float topSheen = detail::clamp01(1.0f - std::max(ny + 0.85f, 0.0f) / 0.32f);
+            c = detail::mix(c, pal.rimOuter, outerRim * 0.82f);
+            c = detail::screen(c, pal.rimInner, innerRim * 0.52f + outerRim * topSheen * 0.35f);
 
             // 2. Contact shadow beneath the ribbon.
             {
-                const float sx = nx - 0.022f;
-                const float sy = ny - 0.042f;
+                const float sx = nx - 0.028f;
+                const float sy = ny - 0.052f;
                 const detail::Hit sa = detail::closestOnStrand(sx, sy, strandA);
                 const detail::Hit sb = detail::closestOnStrand(sx, sy, strandB);
                 const float dA = sa.dist - detail::ribbonWidth(sa.x, kHalfSpan, kWMin, kWMax);
                 const float dB = sb.dist - detail::ribbonWidth(sb.x, kHalfSpan, kWMin, kWMax);
                 const float dS = std::min(dA, dB);
-                const float shadowAlpha = std::exp(-std::max(dS, 0.0f) * 14.0f) * 0.28f;
+                const float shadowAlpha = std::exp(-std::max(dS, 0.0f) * 12.0f) * 0.36f;
                 c = detail::mix(c, pal.shadow, shadowAlpha);
             }
             const detail::Rgb underlay = c;
@@ -308,9 +330,9 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
             const float wb = detail::ribbonWidth(hb.x, kHalfSpan, kWMin, kWMax);
             const float dB = hb.dist - wb;
 
-            const float gapMask = 1.0f - detail::smoothstep(0.12f, 0.34f, std::abs(hb.x) / kHalfSpan);
+            const float gapMask = 1.0f - detail::smoothstep(0.14f, 0.38f, std::abs(hb.x) / kHalfSpan);
             const float gapAlpha = detail::clamp01(0.5f - (dB - kGap) / aa) * gapMask;
-            c = detail::mix(c, underlay, gapAlpha);
+            c = detail::mix(c, detail::mix(underlay, pal.shadow, 0.55f), gapAlpha);
 
             const float bAlpha = detail::clamp01(0.5f - dB / aa);
             if (bAlpha > 0.0f) {
@@ -318,8 +340,7 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
             }
 
             const size_t idx = (static_cast<size_t>(y) * static_cast<size_t>(size)
-                                + static_cast<size_t>(x))
-                               * 4;
+                                + static_cast<size_t>(x)) * 4;
             icon.pixels[idx + 0] = static_cast<uint8_t>(detail::clamp01(c.r) * 255.0f);
             icon.pixels[idx + 1] = static_cast<uint8_t>(detail::clamp01(c.g) * 255.0f);
             icon.pixels[idx + 2] = static_cast<uint8_t>(detail::clamp01(c.b) * 255.0f);
@@ -330,7 +351,7 @@ inline GeneratedIcon generateInfinityIcon(int size = 256,
     return icon;
 }
 
-inline void applyAppIcon(GLFWwindow *window, IconTheme theme = IconTheme::Paper) {
+inline void applyAppIcon(GLFWwindow *window, IconTheme theme = IconTheme::Obsidian) {
     if (!window) {
         return;
     }
@@ -348,6 +369,7 @@ inline void applyAppIcon(GLFWwindow *window, IconTheme theme = IconTheme::Paper)
     glfwSetWindowIcon(window, 3, images);
 
 #ifdef __APPLE__
-    setMacDockIconRGBA(icons[0].pixels.data(), icons[0].width, icons[0].height);
+    GeneratedIcon dockIcon = generateInfinityIcon(512, 0.0f, theme);
+    setMacDockIconRGBA(dockIcon.pixels.data(), dockIcon.width, dockIcon.height);
 #endif
 }

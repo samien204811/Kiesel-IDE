@@ -8,7 +8,9 @@
 #include "TextEditor.h"
 #include "imgui.h"
 
+#include <GLFW/glfw3.h>
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -32,19 +34,18 @@ extern char **environ;
 
 class ToolbarPanel {
 public:
-    static void requestSave() { saveRequestedFlag() = true; }
+    static void requestSave() { runtimeState().saveRequested = true; }
 
     // Bumped on every successful save, so the editor can clear its unsaved marker.
-    static unsigned saveCount() { return saves(); }
+    static unsigned saveCount() { return runtimeState().saves; }
 
     static bool saveFile(AppState &state, TextEditor &editor) {
         if (state.currentFile.empty()) {
             state.appendLog("[Error] No file selected.\n");
             return false;
         }
-        // After an export the current file is a PNG; never write source text over it.
-        const auto ext = state.currentFile.extension();
-        if (ext == ".png" || ext == ".svg") {
+        // After an export the current file is an image; never write source text over it.
+        if (isImageExtension(state.currentFile.extension())) {
             state.appendLog("[Error] Images can't be saved from the editor.\n");
             return false;
         }
@@ -56,9 +57,7 @@ public:
         const std::string body = contents;
         contents += '\n';
 
-        std::filesystem::path target = state.currentFile;
-        if (target.is_relative() && !state.workDir.empty()) target = state.workDir / target;
-
+        const std::filesystem::path target = resolveWorkPath(state, state.currentFile);
         if (!FileManager::writeFile(target, contents)) {
             state.appendLog("[Error] Failed to save file.\n");
             return false;
@@ -70,41 +69,35 @@ public:
             editor.SetText(body);
             editor.SetCursorPosition(cursor);
         }
-        ++saves();
+
+        auto &rt = runtimeState();
+        ++rt.saves;
+        rt.flashUntil = ImGui::GetTime() + 0.6;
         refreshWorkspace(state);
         state.appendLog("[Saved] " + state.currentFile.filename().string() + " (formatted)\n");
         return true;
     }
 
     static void render(AppState &state, TextEditor &editor) {
-        pollExport(state);
+        auto &rt = runtimeState();
+        pollExport(state, rt);
+        syncFileCache(rt, state.currentFile);
 
-        static std::filesystem::path cached;
-        static std::string name, ext;
-        if (cached.native() != state.currentFile.native()) {
-            cached = state.currentFile;
-            name = cached.filename().string();
-            ext = cached.extension().string();
-        }
+        const bool hasFile = !rt.cachedFile.empty();
+        const bool canSave = hasFile && !isImageExtension(rt.cachedExt);
+        const bool isQuartz = (rt.cachedExt == ".qrz");
+        const bool isAifs = (rt.cachedExt == ".aifs");
 
-        const bool hasFile = !cached.empty();
-        const bool canSave = hasFile && ext != ".png" && ext != ".svg";
-        const bool isQuartz = (ext == ".qrz");
-        const bool isAifs = (ext == ".aifs");
-
-        static double flashUntil = 0.0;
-        const auto save = [&]() {
-            if (canSave && saveFile(state, editor)) {
-                flashUntil = ImGui::GetTime() + 0.6;
-            }
+        const auto triggerSave = [&]() {
+            if (canSave) saveFile(state, editor);
         };
 
-        if (saveRequestedFlag()) {
-            saveRequestedFlag() = false;
-            save();
+        if (rt.saveRequested) {
+            rt.saveRequested = false;
+            triggerSave();
         }
 
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, toolbarBg());
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, kToolbarBg);
         ImGui::BeginChild("KieselToolbar", ImVec2(0.0f, kBarHeight), false,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         ImGui::PopStyleColor();
@@ -113,8 +106,8 @@ public:
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,
                             ImVec2(12.0f, (kHeight - ImGui::GetFontSize()) * 0.5f));
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f, 4.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, alpha(accent(), 0.24f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, alpha(accent(), 0.38f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, alpha(kAccent, 0.24f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, alpha(kAccent, 0.38f));
         ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
 
         ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -122,91 +115,21 @@ public:
         dl->ChannelsSetCurrent(1);
         ImGui::SetCursorPos(ImVec2(12.0f, (kBarHeight - kHeight) * 0.5f));
 
-        // View and file actions
-        ImGui::BeginGroup();
-        if (button("\xef\x81\xbc##explorer", "Toggle explorer", state.showSidebar)) {
-            state.showSidebar = !state.showSidebar;
-        }
-        ImGui::SameLine();
-        if (button("\xef\x80\x8a##panel", "Toggle bottom panel", state.showBottomPanel)) {
-            state.showBottomPanel = !state.showBottomPanel;
-        }
-        ImGui::SameLine();
-        ImGui::BeginDisabled(!canSave);
-        if (button("\xef\x83\x87##save", canSave ? kSaveTip : "Nothing to save",
-                   ImGui::GetTime() < flashUntil)) {
-            save();
-        }
-        ImGui::EndDisabled();
-        endGroup(dl);
+        renderViewAndSaveGroup(state, rt, dl, canSave, triggerSave);
 
         if (isQuartz) {
-            ImGui::BeginGroup();
-            if (button("\xef\x9e\x96  Compile", "Compile Quartz to AIFS")) {
-                compile(state, editor);
-            }
-            ImGui::SameLine();
-            if (button("\xef\x81\x9b  Debug", "Validate syntax and semantics")) {
-                debugValidate(state, editor);
-            }
-            ImGui::SameLine();
-            const bool busy = exportJob().has_value();
-            const char spin[2] = {"|/-\\"[static_cast<int>(ImGui::GetTime() * 8.0) % 4], 0};
-            const std::string exportLabel =
-                    (busy ? std::string("Rendering ") + spin : std::string("Export")) + "###export";
-            ImGui::BeginDisabled(busy);
-            if (button(exportLabel.c_str(), busy ? "Graphviz is working" : "Export a graph")) {
-                ImGui::OpenPopup("ExportMenu");
-            }
-            ImGui::EndDisabled();
-            if (ImGui::BeginPopup("ExportMenu")) {
-                if (ImGui::MenuItem("Execution flow (CFG), PNG + SVG")) exportCFG(state, editor);
-                if (ImGui::MenuItem("DPN trace, PNG + SVG")) exportDPN(state, editor);
-                ImGui::EndPopup();
-            }
-            endGroup(dl);
-
-            ImGui::BeginGroup();
-            if (button("\xef\x81\xa8##less", "Fewer steps") && state.simSteps > 1) --state.simSteps;
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(60.0f);
-            ImGui::InputInt("##steps", &state.simSteps, 0, 0);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Simulation steps");
-            ImGui::SameLine();
-            if (button("\xef\x81\xa7##more", "More steps") && state.simSteps < kMaxSteps) ++state.simSteps;
-            state.simSteps = std::clamp(state.simSteps, 1, kMaxSteps);
-            ImGui::SameLine(0.0f, 8.0f);
-            if (runButton("Compile and run (F5)")) {
-                SimulationController::simulate(state, editor);
-            }
-            endGroup(dl);
+            renderQuartzGroup(state, editor, rt, dl);
+            renderSimulationGroup(state, editor, dl);
         } else if (isAifs) {
-            ImGui::BeginGroup();
-            if (runButton("Run simulation (F5)")) {
-                SimulationController::simulateAifs(state, editor);
-            }
-            endGroup(dl);
+            renderAifsGroup(state, editor, dl);
         } else {
             ImGui::AlignTextToFramePadding();
             ImGui::TextDisabled("Open a .qrz file to use the toolchain");
             ImGui::SameLine();
         }
 
-        // Right-aligned active file pill
         if (hasFile) {
-            const float width = ImGui::CalcTextSize(name.c_str()).x + 30.0f;
-            const float x = ImGui::GetWindowWidth() - width - 12.0f;
-            if (x > ImGui::GetCursorPosX()) {
-                ImGui::SetCursorPos(ImVec2(x, (kBarHeight - kHeight) * 0.5f));
-                const ImVec2 p = ImGui::GetCursorScreenPos();
-                dl->AddRect(p, ImVec2(p.x + width, p.y + kHeight),
-                            ImGui::GetColorU32(alpha(accent(), 0.30f)), 15.0f);
-                dl->AddCircleFilled(ImVec2(p.x + 12.0f, p.y + kHeight * 0.5f), 3.0f,
-                                    ImGui::GetColorU32(accent()));
-                dl->AddText(ImVec2(p.x + 20.0f, p.y + (kHeight - ImGui::GetFontSize()) * 0.5f),
-                            ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
-                ImGui::Dummy(ImVec2(width, kHeight));
-            }
+            renderActiveFilePill(dl, rt.cachedName);
         }
 
         dl->ChannelsMerge();
@@ -224,6 +147,8 @@ private:
     static constexpr float kHeight = 30.0f;
     static constexpr int kMaxSteps = 1000000;
     static constexpr std::chrono::seconds kDotTimeout{60};
+    static constexpr ImVec4 kToolbarBg{0.090f, 0.098f, 0.110f, 1.0f};
+    static constexpr ImVec4 kAccent{0.26f, 0.59f, 0.98f, 1.0f};
 #ifdef __APPLE__
     static constexpr const char *kSaveTip = "Save (⌘S)";
 #else
@@ -241,19 +166,42 @@ private:
         std::string tag;
     };
 
-    static std::optional<ExportJob> &exportJob() {
-        static std::optional<ExportJob> job;
-        return job;
+    struct RuntimeState {
+        unsigned saves = 0;
+        bool saveRequested = false;
+        double flashUntil = 0.0;
+        std::filesystem::path cachedFile;
+        std::string cachedName;
+        std::string cachedExt;
+        std::optional<ExportJob> exportJob;
+    };
+
+    static RuntimeState &runtimeState() {
+        static RuntimeState state;
+        return state;
     }
 
-    static unsigned &saves() {
-        static unsigned count = 0;
-        return count;
+    static bool isImageExtension(const std::filesystem::path &ext) {
+        return ext == ".png" || ext == ".svg";
     }
 
-    static bool &saveRequestedFlag() {
-        static bool requested = false;
-        return requested;
+    static bool isImageExtension(const std::string &ext) {
+        return ext == ".png" || ext == ".svg";
+    }
+
+    static std::filesystem::path resolveWorkPath(const AppState &state,
+                                                 const std::filesystem::path &path) {
+        if (path.is_relative() && !state.workDir.empty()) {
+            return state.workDir / path;
+        }
+        return path;
+    }
+
+    static void syncFileCache(RuntimeState &rt, const std::filesystem::path &currentFile) {
+        if (rt.cachedFile.native() == currentFile.native()) return;
+        rt.cachedFile = currentFile;
+        rt.cachedName = currentFile.filename().string();
+        rt.cachedExt = currentFile.extension().string();
     }
 
     static void refreshWorkspace(AppState &state) {
@@ -262,16 +210,13 @@ private:
         }
     }
 
-    static ImVec4 toolbarBg() { return {0.090f, 0.098f, 0.110f, 1.0f}; }
-    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
-
     static ImVec4 alpha(ImVec4 c, float a) {
         c.w = a;
         return c;
     }
 
     static bool button(const char *label, const char *tip, bool on = false) {
-        ImGui::PushStyleColor(ImGuiCol_Button, alpha(accent(), on ? 0.26f : 0.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, alpha(kAccent, on ? 0.26f : 0.0f));
         const bool clicked = ImGui::Button(label, ImVec2(0.0f, kHeight));
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
@@ -282,7 +227,7 @@ private:
 
     static bool runButton(const char *tip) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.45f, 0.85f, 1.0f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, accent());
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, kAccent);
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.12f, 0.36f, 0.72f, 1.0f));
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
         const bool clicked = ImGui::Button("\xef\x81\x8b  Run", ImVec2(0.0f, kHeight));
@@ -300,6 +245,105 @@ private:
                           ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, 0.04f)), 10.0f);
         dl->ChannelsSetCurrent(1);
         ImGui::SameLine(0.0f, 14.0f);
+    }
+
+    template<typename SaveFn>
+    static void renderViewAndSaveGroup(AppState &state,
+                                       const RuntimeState &rt,
+                                       ImDrawList *dl,
+                                       bool canSave,
+                                       SaveFn &&triggerSave) {
+        ImGui::BeginGroup();
+        if (button("\xef\x81\xbc##explorer", "Toggle explorer", state.showSidebar)) {
+            state.showSidebar = !state.showSidebar;
+        }
+        ImGui::SameLine();
+        if (button("\xef\x80\x8a##panel", "Toggle bottom panel", state.showBottomPanel)) {
+            state.showBottomPanel = !state.showBottomPanel;
+        }
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!canSave);
+        if (button("\xef\x83\x87##save", canSave ? kSaveTip : "Nothing to save",
+                   ImGui::GetTime() < rt.flashUntil)) {
+            triggerSave();
+        }
+        ImGui::EndDisabled();
+        endGroup(dl);
+    }
+
+    static void renderQuartzGroup(AppState &state,
+                                  TextEditor &editor,
+                                  RuntimeState &rt,
+                                  ImDrawList *dl) {
+        ImGui::BeginGroup();
+        if (button("\xef\x9e\x96  Compile", "Compile Quartz to AIFS")) {
+            compile(state, editor);
+        }
+        ImGui::SameLine();
+        if (button("\xef\x81\x9b  Debug", "Validate syntax and semantics")) {
+            debugValidate(state, editor);
+        }
+        ImGui::SameLine();
+
+        const bool busy = rt.exportJob.has_value();
+        constexpr std::array<char, 4> kSpinner{'|', '/', '-', '\\'};
+        const char spin = kSpinner[static_cast<size_t>(ImGui::GetTime() * 8.0) % kSpinner.size()];
+        std::string exportLabel = busy ? std::string("Rendering ") + spin : std::string("Export");
+        exportLabel += "###export";
+
+        ImGui::BeginDisabled(busy);
+        if (button(exportLabel.c_str(), busy ? "Graphviz is working" : "Export a graph")) {
+            ImGui::OpenPopup("ExportMenu");
+        }
+        ImGui::EndDisabled();
+
+        if (ImGui::BeginPopup("ExportMenu")) {
+            if (ImGui::MenuItem("Execution flow (CFG), PNG + SVG")) exportCFG(state, editor);
+            if (ImGui::MenuItem("DPN trace, PNG + SVG")) exportDPN(state, editor);
+            ImGui::EndPopup();
+        }
+        endGroup(dl);
+    }
+
+    static void renderSimulationGroup(AppState &state, TextEditor &editor, ImDrawList *dl) {
+        ImGui::BeginGroup();
+        if (button("\xef\x81\xa8##less", "Fewer steps") && state.simSteps > 1) --state.simSteps;
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(60.0f);
+        ImGui::InputInt("##steps", &state.simSteps, 0, 0);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Simulation steps");
+        ImGui::SameLine();
+        if (button("\xef\x81\xa7##more", "More steps") && state.simSteps < kMaxSteps) ++state.simSteps;
+        state.simSteps = std::clamp(state.simSteps, 1, kMaxSteps);
+        ImGui::SameLine(0.0f, 8.0f);
+        if (runButton("Compile and run (F5)")) {
+            SimulationController::simulate(state, editor);
+        }
+        endGroup(dl);
+    }
+
+    static void renderAifsGroup(AppState &state, TextEditor &editor, ImDrawList *dl) {
+        ImGui::BeginGroup();
+        if (runButton("Run simulation (F5)")) {
+            SimulationController::simulateAifs(state, editor);
+        }
+        endGroup(dl);
+    }
+
+    static void renderActiveFilePill(ImDrawList *dl, const std::string &name) {
+        const float width = ImGui::CalcTextSize(name.c_str()).x + 30.0f;
+        const float x = ImGui::GetWindowWidth() - width - 12.0f;
+        if (x <= ImGui::GetCursorPosX()) return;
+
+        ImGui::SetCursorPos(ImVec2(x, (kBarHeight - kHeight) * 0.5f));
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        dl->AddRect(p, ImVec2(p.x + width, p.y + kHeight),
+                    ImGui::GetColorU32(alpha(kAccent, 0.30f)), 15.0f);
+        dl->AddCircleFilled(ImVec2(p.x + 12.0f, p.y + kHeight * 0.5f), 3.0f,
+                            ImGui::GetColorU32(kAccent));
+        dl->AddText(ImVec2(p.x + 20.0f, p.y + (kHeight - ImGui::GetFontSize()) * 0.5f),
+                    ImGui::GetColorU32(ImGuiCol_Text), name.c_str());
+        ImGui::Dummy(ImVec2(width, kHeight));
     }
 
     static void debugValidate(AppState &state, TextEditor &editor) {
@@ -370,7 +414,7 @@ private:
         std::vector<std::string> args = {
             findDotBinary(),
             "-Gdpi=220",
-            "-Gsize=40,40", // shrinks huge traces to at most 8800 px per side
+            "-Gsize=40,40",
             "-Gbgcolor=#0b0f1a:#17132b",
             "-Ggradientangle=90",
             "-Gpad=0.5",
@@ -482,8 +526,8 @@ private:
         return {true, svgOk ? "" : "PNG saved, but the SVG could not be written."};
     }
 
-    static void pollExport(AppState &state) {
-        auto &job = exportJob();
+    static void pollExport(AppState &state, RuntimeState &rt) {
+        auto &job = rt.exportJob;
         if (!job || job->result.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
             return;
         }
@@ -507,7 +551,8 @@ private:
                             const char *suffix,
                             const char *titleSuffix,
                             const char *nodePrefix) {
-        if (exportJob() || !saveFile(state, editor)) {
+        auto &rt = runtimeState();
+        if (rt.exportJob || !saveFile(state, editor)) {
             return;
         }
 
@@ -528,7 +573,7 @@ private:
         }
 
         state.appendLog(std::string("[") + tag + "] Rendering...\n");
-        exportJob() = ExportJob{
+        rt.exportJob = ExportJob{
             std::async(std::launch::async, renderDot, dotPath, pngPath),
             state.currentFile, pngPath, tag
         };
