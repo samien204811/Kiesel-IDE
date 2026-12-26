@@ -87,6 +87,7 @@ public:
         const bool hasFile = !rt.cachedFile.empty();
         const bool canSave = hasFile && !isImageExtension(rt.cachedExt);
         const bool isQuartz = (rt.cachedExt == ".qrz");
+        const bool isMqrz = (rt.cachedExt == ".mqrz");
         const bool isAifs = (rt.cachedExt == ".aifs");
 
         const auto triggerSave = [&]() {
@@ -121,11 +122,13 @@ public:
         if (isQuartz) {
             renderQuartzGroup(state, editor, rt, dl);
             renderSimulationGroup(state, editor, dl);
+        } else if (isMqrz) {
+            renderMqrzGroup(state, editor, dl);
         } else if (isAifs) {
             renderAifsGroup(state, editor, dl);
         } else {
             ImGui::AlignTextToFramePadding();
-            ImGui::TextDisabled("Open a .qrz file to use the toolchain");
+            ImGui::TextDisabled("Open a source file to use the toolchain");
             ImGui::SameLine();
         }
 
@@ -306,6 +309,18 @@ private:
         endGroup(dl);
     }
 
+    static void renderMqrzGroup(AppState &state,
+                                TextEditor &editor,
+                                ImDrawList *dl) {
+        ImGui::BeginGroup();
+
+        if (button("\xef\x9e\x96  Compile", "Compile MQrz to MQB bytecode")) {
+            compile(state, editor);
+        }
+
+        endGroup(dl);
+    }
+
     static void renderSimulationGroup(AppState &state, TextEditor &editor, ImDrawList *dl) {
         ImGui::BeginGroup();
         if (button("\xef\x81\xa8##less", "Fewer steps") && state.simSteps > 1) --state.simSteps;
@@ -387,7 +402,7 @@ private:
         // MQrz -> MQB
         // ----------------------------------------------------
 
-        if (state.hasActiveMqrz()) {
+        if (state.currentFile.extension() == ".mqrz") {
             mqrz::compiler::Compiler compiler;
 
             const auto result = compiler.compile(editor.GetText());

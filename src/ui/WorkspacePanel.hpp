@@ -33,10 +33,17 @@ private:
 
     static const char *fileIcon(const std::filesystem::path &path) {
         const std::string ext = path.extension().string();
-        if (ext == ".qrz" || ext == ".cpp" || ext == ".hpp" || ext == ".h") return "\xef\x87\x89";
+
+        if (ext == ".mqrz") return "\xef\x8b\x9b"; // Microchip
+        if (ext == ".mqb") return "\xef\x87\x89"; // Compiled bytecode
+
+        if (ext == ".qrz" || ext == ".cpp" || ext == ".hpp" || ext == ".h")
+            return "\xef\x87\x89";
+
         if (ext == ".log") return "\xef\x85\x9c";
         if (ext == ".dot" || ext == ".dpn") return "\xef\x95\x82";
         if (ext == ".png") return "\xef\x87\x85";
+
         return "\xef\x85\x9b";
     }
 
@@ -45,12 +52,22 @@ private:
 
     static ImVec4 fileColor(const std::filesystem::path &path) {
         const std::string ext = path.extension().string();
+
         if (ext == ".qrz") return {0.28f, 0.82f, 0.98f, 1.0f};
+        if (ext == ".mqrz") return {0.25f, 0.88f, 0.78f, 1.0f};
+        if (ext == ".mqb") return {0.95f, 0.68f, 0.30f, 1.0f};
+
         if (ext == ".aifs") return {0.74f, 0.56f, 1.00f, 1.0f};
         if (ext == ".log") return {0.62f, 0.78f, 0.66f, 1.0f};
-        if (ext == ".cpp" || ext == ".hpp" || ext == ".h") return {0.32f, 0.84f, 0.66f, 1.0f};
-        if (ext == ".dot" || ext == ".dpn") return {0.36f, 0.62f, 1.00f, 1.0f};
+
+        if (ext == ".cpp" || ext == ".hpp" || ext == ".h")
+            return {0.32f, 0.84f, 0.66f, 1.0f};
+
+        if (ext == ".dot" || ext == ".dpn")
+            return {0.36f, 0.62f, 1.00f, 1.0f};
+
         if (ext == ".png") return {1.00f, 0.72f, 0.28f, 1.0f};
+
         return ImGui::GetStyleColorVec4(ImGuiCol_Text);
     }
 
@@ -66,6 +83,8 @@ private:
         }
         if (ext == ".png") return "PNG";
         if (ext == ".log") return "LOG";
+        if (ext == ".mqrz") return "MQRZ";
+        if (ext == ".mqb") return "MQB";
         return {};
     }
 
@@ -273,11 +292,33 @@ private:
             const std::string name = p.filename().string();
             const std::string ext = p.extension().string();
             std::string key = p.stem().string();
-            if (key.size() > 4) {
-                const std::string tail = key.substr(key.size() - 4);
-                if (tail == "_cfg" || tail == "_dpn") key.resize(key.size() - 4);
+
+            const bool mqrzFamily = ext == ".mqrz" || ext == ".mqb";
+
+            // Keep MQrz artifacts separate from Quartz artifacts,
+            // even when both source files have the same filename.
+            if (mqrzFamily) {
+                key = "mqrz:" + key;
+            } else {
+                if (key.size() > 4) {
+                    const std::string tail = key.substr(key.size() - 4);
+                    if (tail == "_cfg" || tail == "_dpn")
+                        key.resize(key.size() - 4);
+                }
+
+                key = "qrz:" + key;
             }
-            const int rank = ext == ".qrz" ? 0 : ext == ".aifs" ? 1 : ext == ".dot" ? 2 : ext == ".png" ? 3 : 4;
+
+            const int rank =
+                    (ext == ".qrz" || ext == ".mqrz")
+                        ? 0
+                        : (ext == ".aifs" || ext == ".mqb")
+                              ? 1
+                              : (ext == ".dot")
+                                    ? 2
+                                    : (ext == ".png")
+                                          ? 3
+                                          : 4;
 
             std::error_code ec;
             const std::uintmax_t sz = std::filesystem::is_regular_file(p, ec)
@@ -611,11 +652,18 @@ private:
                 }
                 const std::filesystem::path made =
                         FileManager::createNewModule(state.workDir, ps.moduleBuffer.data());
-                state.currentFile = made;
-                editor.SetText(FileManager::readFile(made));
-                refreshWorkspace(state);
-                state.appendLog("[Created] " + made.filename().string() + "\n");
-                ImGui::CloseCurrentPopup();
+
+                if (made.empty()) {
+                    state.appendLog("[Error] File already exists or could not be created.\n");
+                } else {
+                    state.currentFile = made;
+                    editor.SetText(FileManager::readFile(made));
+
+                    refreshWorkspace(state);
+                    state.appendLog("[Created] " + made.filename().string() + "\n");
+
+                    ImGui::CloseCurrentPopup();
+                }
             }
             ImGui::EndPopup();
         }

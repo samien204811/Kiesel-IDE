@@ -50,7 +50,8 @@ public:
             if (!entry.is_regular_file(ec))
                 continue;
             const auto ext = entry.path().extension().string();
-            if (ext == ".qrz" || ext == ".mqrz" || ext == ".aifs" || ext == ".aifm"
+            if (ext == ".qrz" || ext == ".mqrz" || ext == ".mqb"
+                || ext == ".aifs" || ext == ".aifm"
                 || ext == ".mnc" || ext == ".dot" || ext == ".dpn"
                 || ext == ".log" || ext == ".png") {
                 files.push_back(entry.path());
@@ -60,15 +61,29 @@ public:
         return files;
     }
 
+
     static fs::path createNewModule(const fs::path &dir, const std::string &name) {
         std::string clean = name.empty() ? "NewModule" : name;
-        if (clean.size() > 4 && clean.substr(clean.size() - 4) == ".qrz") {
-            clean = clean.substr(0, clean.size() - 4);
+
+        fs::path targetName(clean);
+
+        // Default to Quartz only when no extension was provided.
+        if (targetName.extension().empty()) {
+            targetName += ".qrz";
         }
-        fs::path target = dir / (clean + ".qrz");
-        if (!fs::exists(target)) {
-            writeFile(target, "");
+
+        const fs::path target = dir / targetName;
+
+        // Never overwrite an existing file.
+        std::error_code ec;
+        if (fs::exists(target, ec) || ec) {
+            return {};
         }
+
+        if (!writeFile(target, "")) {
+            return {};
+        }
+
         return target;
     }
 };

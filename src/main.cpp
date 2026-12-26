@@ -26,6 +26,7 @@
 #include "ui/ConsolePanel.hpp"
 #include "ui/EditorPanel.hpp"
 #include "ui/WorkspacePanel.hpp"
+#include "MqrzLanguage.hpp"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -493,6 +494,8 @@ static void updateEditorLanguage(const fs::path &file, TextEditor &editor) {
 
     if (extension == ".qrz") {
         editor.SetLanguageDefinition(GetQuartzLanguageDefinition());
+    } else if (extension == ".mqrz") {
+        editor.SetLanguageDefinition(GetMqrzLanguageDefinition());
     } else if (extension == ".aifs") {
         editor.SetLanguageDefinition(GetAIFSLanguageDefinition());
     } else if (extension == ".log") {
