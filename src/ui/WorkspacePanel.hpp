@@ -24,10 +24,6 @@
 
 class WorkspacePanel {
 private:
-    // ----------------------------------------------------
-    // DESIGN TOKENS & GLYPHS
-    // ----------------------------------------------------
-
     static constexpr float kRowHeight = 34.0f;
     static constexpr float kRowStride = 37.0f;
     static constexpr ImVec4 kAccentBase{0.26f, 0.59f, 0.98f, 1.0f};
@@ -110,10 +106,6 @@ private:
         return std::to_string(bytes / (1024 * 1024)) + " MB";
     }
 
-    // ----------------------------------------------------
-    // PANEL STATE
-    // ----------------------------------------------------
-
     struct Row {
         std::filesystem::path path, full;
         std::string name, lower, tag, key;
@@ -134,7 +126,7 @@ private:
 
         std::filesystem::path currentFile;
         std::filesystem::path currentFull;
-        std::filesystem::path armedDelete;
+        std::filesystem::path armedDeleteFull;
         double armedDeleteUntil = 0.0;
         float selectionBarY = 0.0f;
         bool selectionBarInitialized = false;
@@ -155,10 +147,6 @@ private:
         static PanelState state;
         return state;
     }
-
-    // ----------------------------------------------------
-    // SHARED CONTROLS & FILE ACTIONS
-    // ----------------------------------------------------
 
     static bool iconButton(const char *id,
                            const char *icon,
@@ -270,10 +258,6 @@ private:
     }
 #endif
 
-    // ----------------------------------------------------
-    // CACHED WORKSPACE ROWS + LINEAGE METADATA
-    // ----------------------------------------------------
-
     static const std::vector<Row> &rows(const AppState &state, PanelState &ps) {
         const auto &files = state.workspaceFiles;
         const bool same = std::equal(ps.rowSource.begin(), ps.rowSource.end(),
@@ -293,15 +277,7 @@ private:
                 const std::string tail = key.substr(key.size() - 4);
                 if (tail == "_cfg" || tail == "_dpn") key.resize(key.size() - 4);
             }
-            const int rank = ext == ".qrz"
-                                 ? 0
-                                 : ext == ".aifs"
-                                       ? 1
-                                       : ext == ".dot"
-                                             ? 2
-                                             : ext == ".png"
-                                                   ? 3
-                                                   : 4;
+            const int rank = ext == ".qrz" ? 0 : ext == ".aifs" ? 1 : ext == ".dot" ? 2 : ext == ".png" ? 3 : 4;
 
             std::error_code ec;
             const std::uintmax_t sz = std::filesystem::is_regular_file(p, ec)
@@ -349,13 +325,14 @@ private:
                               std::filesystem::path &removePath) {
         const bool selected = !ps.currentFile.empty() && row.full == ps.currentFull;
 
-        ImGui::PushID(row.name.c_str());
+        ImGui::PushID(row.full.c_str());
         const float x = ImGui::GetCursorPosX();
         const float y = ImGui::GetCursorPosY();
         const float width = std::max(80.0f, ImGui::GetContentRegionAvail().x);
         const ImVec2 a = ImGui::GetCursorScreenPos();
         const ImVec2 b(a.x + width, a.y + kRowHeight);
-        const bool hovered = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(a, b);
+        const bool hovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)
+                             && ImGui::IsMouseHoveringRect(a, b);
 
         float *h = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("hover"), 0.0f);
         *h = glide(*h, hovered ? 1.0f : 0.0f, 14.0f);
@@ -395,8 +372,11 @@ private:
         const ImVec2 iconSz = ImGui::CalcTextSize(row.icon);
         dl->AddText(ImVec2(mid.x - iconSz.x * 0.5f, mid.y - iconSz.y * 0.5f), col(row.color), row.icon);
 
-        const bool confirming = ps.armedDelete == row.path && ImGui::GetTime() < ps.armedDeleteUntil;
-        const bool showDelete = hovered || confirming;
+        const double now = ImGui::GetTime();
+        const bool confirming = !ps.armedDeleteFull.empty()
+                                && ps.armedDeleteFull == row.full
+                                && now < ps.armedDeleteUntil;
+        const bool showDelete = hovered || confirming || selected;
         const float pillW = (!showDelete && !row.tag.empty())
                                 ? ImGui::CalcTextSize(row.tag.c_str()).x + 12.0f
                                 : 0.0f;
@@ -421,16 +401,8 @@ private:
 
         if (ImGui::InvisibleButton("row", ImVec2(std::max(30.0f, width - rightReserve), kRowHeight))) {
             openPath = row.path;
-        }
-
-        if (ImGui::IsItemHovered()) {
-            ImGui::BeginTooltip();
-            ImGui::TextUnformatted(row.name.c_str());
-            ImGui::TextDisabled("%s", formatBytes(row.sizeBytes).c_str());
-            if (row.stale) {
-                ImGui::TextColored(kWarn, "Older than parent .qrz (recompile)");
-            }
-            ImGui::EndTooltip();
+            ps.armedDeleteFull.clear();
+            ps.armedDeleteUntil = 0.0;
         }
 
         if (ImGui::BeginPopupContextItem("FileContextMenu")) {
@@ -444,22 +416,31 @@ private:
 #ifdef __APPLE__
             if (ImGui::MenuItem("Reveal in Finder")) revealInFinder(state, row.path);
 #endif
+            ImGui::Separator();
+            if (ImGui::MenuItem("Delete")) {
+                removePath = row.full;
+                ps.armedDeleteFull.clear();
+                ps.armedDeleteUntil = 0.0;
+            }
             ImGui::EndPopup();
         }
 
         if (showDelete) {
             ImGui::SetCursorPos(ImVec2(x + width - 30.0f, y + 5.0f));
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.80f, 0.24f, 0.28f, confirming ? 1.0f : 0.0f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.80f, 0.24f, 0.28f, 0.85f));
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.80f, 0.24f, 0.28f, confirming ? 1.0f : 0.35f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.88f, 0.22f, 0.26f, 0.95f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.95f, 0.16f, 0.22f, 1.0f));
             if (iconButton("delete", trashIcon(), confirming ? "Click again to delete" : "Delete file")) {
                 if (confirming) {
-                    removePath = row.path;
+                    removePath = row.full;
+                    ps.armedDeleteFull.clear();
+                    ps.armedDeleteUntil = 0.0;
                 } else {
-                    ps.armedDelete = row.path;
-                    ps.armedDeleteUntil = ImGui::GetTime() + 3.0;
+                    ps.armedDeleteFull = row.full;
+                    ps.armedDeleteUntil = now + 4.0;
                 }
             }
-            ImGui::PopStyleColor(2);
+            ImGui::PopStyleColor(3);
         }
 
         if (selected) {
@@ -479,6 +460,11 @@ private:
         if (ps.currentFile.native() != state.currentFile.native()) {
             ps.currentFile = state.currentFile;
             ps.currentFull = ps.currentFile.empty() ? std::filesystem::path() : normalized(ps.currentFile);
+        }
+
+        if (!ps.armedDeleteFull.empty() && ImGui::GetTime() >= ps.armedDeleteUntil) {
+            ps.armedDeleteFull.clear();
+            ps.armedDeleteUntil = 0.0;
         }
 
         std::filesystem::path openPath, removePath;
@@ -510,15 +496,18 @@ private:
         if (!removePath.empty()) {
             const std::string name = removePath.filename().string();
             const bool wasOpen = isSelected(state, removePath);
-            if (FileManager::deleteFile(removePath)) {
+            std::error_code ec;
+            const bool removed = std::filesystem::remove(removePath, ec);
+            if (removed) {
                 if (wasOpen) {
                     state.currentFile.clear();
                     editor.SetText("");
                 }
+                ps.rowSource.clear(); // force row cache rebuild even if listFiles returns empty
                 refreshWorkspace(state);
                 state.appendLog("[Deleted] " + name + "\n");
             } else {
-                state.appendLog("[Error] Failed to delete " + name + "\n");
+                state.appendLog("[Error] Failed to delete " + name + ": " + ec.message() + "\n");
             }
         }
     }
@@ -537,16 +526,12 @@ private:
                 state.currentFile.clear();
                 editor.SetText("");
             }
-            FileManager::deleteFile(entry.path()) ? ++removed : ++failed;
+            std::filesystem::remove(entry.path(), ec) ? ++removed : ++failed;
         }
         refreshWorkspace(state);
         state.appendLog("[Cache] Cleared " + std::to_string(removed) + " file(s), "
                         + std::to_string(failed) + " failed.\n");
     }
-
-    // ----------------------------------------------------
-    // SIDEBAR VIEWS
-    // ----------------------------------------------------
 
     static void heading(const char *title, const char *detail, int fileCount = -1) {
         const ImVec2 p = ImGui::GetCursorScreenPos();
