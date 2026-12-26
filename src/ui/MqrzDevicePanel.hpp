@@ -10,6 +10,10 @@ public:
     using Controller = mqrz::kdp::KdpUiController;
     using State = mqrz::kdp::SessionState;
 
+    static Controller &sharedController() {
+        return controller();
+    }
+
     static void tick() {
         static bool initialized = false;
 

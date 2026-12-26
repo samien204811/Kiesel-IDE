@@ -27,6 +27,8 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+#include "MqrzDevicePanel.hpp"
+
 #ifdef __APPLE__
 #include <crt_externs.h>
 #else
@@ -312,13 +314,97 @@ private:
     static void renderMqrzGroup(AppState &state,
                                 TextEditor &editor,
                                 ImDrawList *dl) {
+        auto &ctl = MqrzDevicePanel::sharedController();
+
+        const auto deviceState = ctl.state();
+
+        const bool connected = ctl.isConnected();
+        const bool idle = deviceState == mqrz::kdp::SessionState::Idle;
+        const bool running = deviceState == mqrz::kdp::SessionState::Running;
+
         ImGui::BeginGroup();
 
-        if (button("\xef\x9e\x96  Compile", "Compile MQrz to MQB bytecode")) {
+        if (button("\xef\x9e\x96  Compile",
+                   "Compile MQrz to MQB bytecode")) {
             compile(state, editor);
         }
 
+        ImGui::SameLine();
+
+        ImGui::BeginDisabled(!connected || !idle);
+
+        if (button("\xef\x80\x93  Deploy & Run",
+                   "Compile, upload and execute on Microcontroller")) {
+            deployMqrz(state, editor);
+        }
+
+        ImGui::EndDisabled();
+
+        ImGui::SameLine();
+
+        ImGui::BeginDisabled(!running);
+
+        if (button("\xef\x81\x8d  Stop",
+                   "Stop the running MQrz program")) {
+            stopMqrz(state);
+        }
+
+        ImGui::EndDisabled();
+
         endGroup(dl);
+    }
+
+    static void deployMqrz(AppState &state, TextEditor &editor) {
+        auto &ctl = MqrzDevicePanel::sharedController();
+
+        if (!ctl.isConnected()) {
+            state.appendLog(
+                "[Error] Connect a Microcontroller before deployment.\n"
+            );
+            return;
+        }
+
+        if (ctl.state() != mqrz::kdp::SessionState::Idle) {
+            state.appendLog(
+                "[Error] Microcontroller is busy. Wait until it is idle.\n"
+            );
+            return;
+        }
+
+        if (!saveFile(state, editor)) {
+            return;
+        }
+
+        std::vector<uint8_t> bytes;
+
+        if (!compileMqrz(state, editor, bytes)) {
+            return;
+        }
+
+        const std::string remoteName =
+                state.currentFile.stem().string() + ".mqb";
+
+        if (ctl.deployAndRun(remoteName, bytes, 300)) {
+            state.appendLog(
+                "[MQrz] Deployment started: " + remoteName + "\n"
+            );
+        } else {
+            state.appendLog(
+                "[Error] Deployment failed: " + ctl.activeError() + "\n"
+            );
+        }
+    }
+
+    static void stopMqrz(AppState &state) {
+        auto &ctl = MqrzDevicePanel::sharedController();
+
+        if (ctl.requestStop()) {
+            state.appendLog("[MQrz] Stop requested.\n");
+        } else {
+            state.appendLog(
+                "[Error] Could not stop VM: " + ctl.activeError() + "\n"
+            );
+        }
     }
 
     static void renderSimulationGroup(AppState &state, TextEditor &editor, ImDrawList *dl) {
@@ -393,6 +479,85 @@ private:
         state.activeSidebar = AppState::SidebarView::Debug;
     }
 
+    static bool compileMqrz(AppState &state,
+                            TextEditor &editor,
+                            std::vector<uint8_t> &bytes) {
+        mqrz::compiler::Compiler compiler;
+        const auto result = compiler.compile(editor.GetText());
+
+        if (!result.success) {
+            state.appendLog("\n--- MQrz Compilation Failed ---\n");
+
+            for (const auto &diagnostic: result.diagnostics) {
+                state.appendLog(
+                    "[Error] Line " +
+                    std::to_string(diagnostic.line) +
+                    ", Column " +
+                    std::to_string(diagnostic.column) +
+                    ": " +
+                    diagnostic.message +
+                    "\n"
+                );
+            }
+
+            return false;
+        }
+
+        bytes = mqrz::serialize(result.program);
+
+        if (bytes.empty()) {
+            state.appendLog(
+                "\n[Error] MQrz compilation produced invalid MQB bytecode.\n"
+            );
+            return false;
+        }
+
+        auto outputPath = state.currentFile;
+        outputPath.replace_extension(".mqb");
+
+        std::ofstream output(
+            outputPath,
+            std::ios::binary | std::ios::trunc
+        );
+
+        if (!output) {
+            state.appendLog(
+                "\n[Error] Could not create MQB output file: " +
+                outputPath.string() + "\n"
+            );
+            return false;
+        }
+
+        output.write(
+            reinterpret_cast<const char *>(bytes.data()),
+            static_cast<std::streamsize>(bytes.size())
+        );
+
+        if (!output) {
+            state.appendLog(
+                "\n[Error] Failed while writing MQB output file.\n"
+            );
+            return false;
+        }
+
+        state.appendLog(
+            "\n--- MQrz Compilation Successful ---\n"
+            "Source: " + state.currentFile.filename().string() + "\n"
+            "Output: " + outputPath.filename().string() + "\n"
+            "Instructions: " +
+            std::to_string(result.program.code.size()) + "\n"
+            "Pins: " +
+            std::to_string(result.program.pins.size()) + "\n"
+            "Constants: " +
+            std::to_string(result.program.consts.size()) + "\n"
+            "MQB size: " +
+            std::to_string(bytes.size()) + " bytes\n"
+        );
+
+        refreshWorkspace(state);
+        return true;
+    }
+
     static void compile(AppState &state, TextEditor &editor) {
         if (!saveFile(state, editor)) {
             return;
@@ -403,80 +568,8 @@ private:
         // ----------------------------------------------------
 
         if (state.currentFile.extension() == ".mqrz") {
-            mqrz::compiler::Compiler compiler;
-
-            const auto result = compiler.compile(editor.GetText());
-
-            if (!result.success) {
-                state.appendLog("\n--- MQrz Compilation Failed ---\n");
-
-                for (const auto &diagnostic: result.diagnostics) {
-                    state.appendLog(
-                        "[Error] Line " +
-                        std::to_string(diagnostic.line) +
-                        ", Column " +
-                        std::to_string(diagnostic.column) +
-                        ": " +
-                        diagnostic.message +
-                        "\n"
-                    );
-                }
-
-                return;
-            }
-
-            const auto bytes = mqrz::serialize(result.program);
-
-            if (bytes.empty()) {
-                state.appendLog(
-                    "\n[Error] MQrz compilation produced invalid MQB bytecode.\n"
-                );
-                return;
-            }
-
-            auto outputPath = state.currentFile;
-            outputPath.replace_extension(".mqb");
-
-            std::ofstream output(
-                outputPath,
-                std::ios::binary | std::ios::trunc
-            );
-
-            if (!output) {
-                state.appendLog(
-                    "\n[Error] Could not create MQB output file: " +
-                    outputPath.string() + "\n"
-                );
-                return;
-            }
-
-            output.write(
-                reinterpret_cast<const char *>(bytes.data()),
-                static_cast<std::streamsize>(bytes.size())
-            );
-
-            if (!output) {
-                state.appendLog(
-                    "\n[Error] Failed while writing MQB output file.\n"
-                );
-                return;
-            }
-
-            state.appendLog(
-                "\n--- MQrz Compilation Successful ---\n"
-                "Source: " + state.currentFile.filename().string() + "\n"
-                "Output: " + outputPath.filename().string() + "\n"
-                "Instructions: " +
-                std::to_string(result.program.code.size()) + "\n"
-                "Pins: " +
-                std::to_string(result.program.pins.size()) + "\n"
-                "Constants: " +
-                std::to_string(result.program.consts.size()) + "\n"
-                "MQB size: " +
-                std::to_string(bytes.size()) + " bytes\n"
-            );
-
-            refreshWorkspace(state);
+            std::vector<uint8_t> bytes;
+            compileMqrz(state, editor, bytes);
             return;
         }
 
