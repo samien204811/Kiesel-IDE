@@ -96,7 +96,7 @@ struct AppState {
     // BOTTOM PANEL
     // ========================================================
 
-    enum class BottomPanelTab { Problems, Output, DebugConsole, Terminal, Simulation };
+    enum class BottomPanelTab { Problems, Output, DebugConsole, Terminal, Simulation, Microcontroller };
 
     bool showBottomPanel = true;
     BottomPanelTab activeBottomTab = BottomPanelTab::Simulation;

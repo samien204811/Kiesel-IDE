@@ -11,11 +11,13 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "MqrzDevicePanel.hpp"
 
 class ConsolePanel {
 public:
     static void render(AppState &state, GLFWwindow *window) {
         pushTheme();
+        MqrzDevicePanel::tick();
         ImGui::BeginChild("ConsolePane", ImVec2(0, 0), false,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
         renderTabBar(state);
@@ -44,6 +46,9 @@ public:
             case Tab::Terminal: TerminalPanel::render();
                 break;
             case Tab::Simulation: renderSimulation(state);
+                break;
+            case Tab::Microcontroller:
+                MqrzDevicePanel::render();
                 break;
         }
         ImGui::EndChild();
@@ -150,10 +155,12 @@ private:
     }
 
     // ---------------- Top tab bar ----------------
-    static constexpr int kTabs = 5;
+    static constexpr int kTabs = 6;
 
     static int tabIndex(Tab tab) {
-        constexpr Tab order[kTabs] = {Tab::Problems, Tab::Output, Tab::DebugConsole, Tab::Terminal, Tab::Simulation};
+        constexpr Tab order[kTabs] = {
+            Tab::Problems, Tab::Output, Tab::DebugConsole, Tab::Terminal, Tab::Simulation, Tab::Microcontroller
+        };
         for (int i = 0; i < kTabs; ++i)
             if (order[i] == tab) return i;
         return 0;
@@ -166,7 +173,7 @@ private:
         } items[kTabs] = {
             {"Problems", Tab::Problems}, {"Output", Tab::Output},
             {"Quartz Validation", Tab::DebugConsole}, {"Terminal", Tab::Terminal},
-            {"Simulation", Tab::Simulation}
+            {"Simulation", Tab::Simulation}, {"Mqrz Devices", Tab::Microcontroller}
         };
         static float pillX = -1.0f, pillW = 0.0f, hover[kTabs] = {};
 
