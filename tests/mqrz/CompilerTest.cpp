@@ -1,0 +1,122 @@
+#include "mqrz/compiler/MqrzCompiler.hpp"
+
+#include <cassert>
+#include <cstdint>
+#include <iostream>
+
+static mqrz::Op opcode(uint32_t instruction) {
+    return static_cast<mqrz::Op>(instruction & 0xFFu);
+}
+
+static uint8_t operandA(uint32_t instruction) {
+    return static_cast<uint8_t>((instruction >> 8) & 0xFFu);
+}
+
+static uint16_t operandB(uint32_t instruction) {
+    return static_cast<uint16_t>((instruction >> 16) & 0xFFFFu);
+}
+
+int main() {
+    const std::string source = R"(
+        // Declare an output pin.
+        pin LED = output(2);
+
+        const int HIGH = 1;
+        const int LOW = 0;
+
+        loop {
+            write(LED, HIGH);
+            pause;
+
+            write(LED, LOW);
+            pause;
+        }
+    )";
+
+    mqrz::compiler::Compiler compiler;
+    auto result = compiler.compile(source);
+
+    if (!result.success) {
+        for (const auto &diagnostic: result.diagnostics) {
+            std::cerr
+                    << diagnostic.line << ":"
+                    << diagnostic.column << ": "
+                    << diagnostic.message << '\n';
+        }
+
+        return 1;
+    }
+
+    const auto &program = result.program;
+
+    assert(program.pins.size() == 1);
+    assert(program.pins[0].portId == 0);
+    assert(program.pins[0].kind == 1);
+    assert(program.pins[0].gpio == 2);
+
+    assert(program.consts.size() == 2);
+    assert(program.consts[0].value == 1);
+    assert(program.consts[1].value == 0);
+
+    assert(program.code.size() == 8);
+    assert(program.lines.size() == program.code.size());
+
+    // Load HIGH into register 0.
+    assert(opcode(program.code[0]) == mqrz::Op::LoadConst);
+    assert(operandA(program.code[0]) == 0);
+    assert(operandB(program.code[0]) == 0);
+
+    // Write register 0 to pin 0.
+    assert(opcode(program.code[1]) == mqrz::Op::WritePin);
+    assert(operandA(program.code[1]) == 0);
+    assert(operandB(program.code[1]) == 0);
+
+    // Pause.
+    assert(opcode(program.code[2]) == mqrz::Op::Pause);
+
+    // Load LOW into register 0.
+    assert(opcode(program.code[3]) == mqrz::Op::LoadConst);
+    assert(operandB(program.code[3]) == 1);
+
+    // Write LOW.
+    assert(opcode(program.code[4]) == mqrz::Op::WritePin);
+
+    // Pause.
+    assert(opcode(program.code[5]) == mqrz::Op::Pause);
+
+    // Jump to the beginning of the loop.
+    assert(opcode(program.code[6]) == mqrz::Op::Jmp);
+    assert(operandB(program.code[6]) == 0);
+
+    // Implicit program termination.
+    assert(opcode(program.code[7]) == mqrz::Op::Halt);
+
+    // Verify that the existing MQB serializer accepts the result.
+    const auto bytes = mqrz::serialize(program);
+
+    assert(!bytes.empty());
+    assert(bytes.size() > 24);
+
+    // Verify compiler diagnostics.
+    auto invalid = compiler.compile(R"(
+        pin LED = output(2);
+        write(UNKNOWN, HIGH);
+    )");
+
+    assert(!invalid.success);
+    assert(!invalid.diagnostics.empty());
+
+    // Verify that a subsequent successful compilation works.
+    auto validAgain = compiler.compile(R"(
+        const bool ENABLED = true;
+        halt;
+    )");
+
+    assert(validAgain.success);
+
+    std::cout << "MQrz compiler test passed.\n";
+    std::cout << "Instructions: " << program.code.size() << '\n';
+    std::cout << "MQB size: " << bytes.size() << " bytes\n";
+
+    return 0;
+}

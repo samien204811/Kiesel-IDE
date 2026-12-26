@@ -103,3 +103,24 @@ if (APPLE)
     target_link_libraries(KieselIDE PRIVATE "-framework Cocoa")
     target_link_libraries(KieselIDE PRIVATE "-framework AudioToolbox")
 endif ()
+
+# ----------------------------------------------------
+# MQrz Compiler Tests
+# ----------------------------------------------------
+
+enable_testing()
+
+add_executable(MqrzCompilerTest
+        tests/mqrz/CompilerTest.cpp
+)
+
+target_include_directories(MqrzCompilerTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzCompilerTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzCompilerTest
+        COMMAND MqrzCompilerTest
+)

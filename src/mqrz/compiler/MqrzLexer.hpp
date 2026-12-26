@@ -1,0 +1,232 @@
+#pragma once
+
+#include "MqrzToken.hpp"
+
+#include <cctype>
+#include <string>
+#include <vector>
+
+namespace mqrz::compiler {
+    class Lexer {
+    public:
+        explicit Lexer(const std::string &source)
+            : source_(source) {
+        }
+
+        bool tokenize(
+            std::vector<Token> &tokens,
+            std::vector<Diagnostic> &diagnostics
+        ) {
+            tokens.clear();
+            diagnostics.clear();
+
+            while (!isAtEnd()) {
+                skipWhitespaceAndComments();
+
+                if (isAtEnd()) {
+                    break;
+                }
+
+                const std::size_t startLine = line_;
+                const std::size_t startColumn = column_;
+                const char c = advance();
+
+                if (isAlpha(c) || c == '_') {
+                    scanIdentifier(tokens, startLine, startColumn);
+                } else if (std::isdigit(static_cast<unsigned char>(c))) {
+                    scanNumber(tokens, startLine, startColumn);
+                } else {
+                    TokenType type;
+
+                    switch (c) {
+                        case '{': type = TokenType::LeftBrace;
+                            break;
+                        case '}': type = TokenType::RightBrace;
+                            break;
+                        case '(': type = TokenType::LeftParen;
+                            break;
+                        case ')': type = TokenType::RightParen;
+                            break;
+                        case '=': type = TokenType::Equal;
+                            break;
+                        case ';': type = TokenType::Semicolon;
+                            break;
+                        case ',': type = TokenType::Comma;
+                            break;
+
+                        default:
+                            diagnostics.push_back({
+                                startLine,
+                                startColumn,
+                                std::string("Unexpected character '") + c + "'"
+                            });
+                            continue;
+                    }
+
+                    tokens.push_back({
+                        type,
+                        std::string(1, c),
+                        startLine,
+                        startColumn
+                    });
+                }
+            }
+
+            tokens.push_back({
+                TokenType::End,
+                "",
+                line_,
+                column_
+            });
+
+            return diagnostics.empty();
+        }
+
+    private:
+        const std::string &source_;
+
+        std::size_t position_ = 0;
+        std::size_t line_ = 1;
+        std::size_t column_ = 1;
+
+        bool isAtEnd() const {
+            return position_ >= source_.size();
+        }
+
+        char peek(std::size_t offset = 0) const {
+            const std::size_t index = position_ + offset;
+
+            if (index >= source_.size()) {
+                return '\0';
+            }
+
+            return source_[index];
+        }
+
+        char advance() {
+            const char c = source_[position_++];
+
+            if (c == '\n') {
+                ++line_;
+                column_ = 1;
+            } else {
+                ++column_;
+            }
+
+            return c;
+        }
+
+        static bool isAlpha(char c) {
+            return std::isalpha(static_cast<unsigned char>(c)) != 0;
+        }
+
+        void skipWhitespaceAndComments() {
+            while (!isAtEnd()) {
+                const char c = peek();
+
+                if (std::isspace(static_cast<unsigned char>(c))) {
+                    advance();
+                    continue;
+                }
+
+                // Single-line comment: // ...
+                if (c == '/' && peek(1) == '/') {
+                    while (!isAtEnd() && peek() != '\n') {
+                        advance();
+                    }
+                    continue;
+                }
+
+                // Multi-line comment: /* ... */
+                if (c == '/' && peek(1) == '*') {
+                    const std::size_t commentLine = line_;
+                    const std::size_t commentColumn = column_;
+
+                    advance();
+                    advance();
+
+                    bool closed = false;
+
+                    while (!isAtEnd()) {
+                        if (peek() == '*' && peek(1) == '/') {
+                            advance();
+                            advance();
+                            closed = true;
+                            break;
+                        }
+
+                        advance();
+                    }
+
+                    if (!closed) {
+                        // The unterminated comment is reported by tokenize().
+                        unterminatedComment_ = true;
+                        unterminatedLine_ = commentLine;
+                        unterminatedColumn_ = commentColumn;
+                    }
+
+                    continue;
+                }
+
+                break;
+            }
+        }
+
+        void scanIdentifier(
+            std::vector<Token> &tokens,
+            std::size_t startLine,
+            std::size_t startColumn
+        ) {
+            const std::size_t start = position_ - 1;
+
+            while (isAlpha(peek()) ||
+                   std::isdigit(static_cast<unsigned char>(peek())) ||
+                   peek() == '_') {
+                advance();
+            }
+
+            tokens.push_back({
+                TokenType::Identifier,
+                source_.substr(start, position_ - start),
+                startLine,
+                startColumn
+            });
+        }
+
+        void scanNumber(
+            std::vector<Token> &tokens,
+            std::size_t startLine,
+            std::size_t startColumn
+        ) {
+            const std::size_t start = position_ - 1;
+
+            while (std::isdigit(static_cast<unsigned char>(peek()))) {
+                advance();
+            }
+
+            tokens.push_back({
+                TokenType::Number,
+                source_.substr(start, position_ - start),
+                startLine,
+                startColumn
+            });
+        }
+
+        bool unterminatedComment_ = false;
+        std::size_t unterminatedLine_ = 1;
+        std::size_t unterminatedColumn_ = 1;
+
+    public:
+        bool hasUnterminatedComment() const {
+            return unterminatedComment_;
+        }
+
+        Diagnostic unterminatedCommentDiagnostic() const {
+            return {
+                unterminatedLine_,
+                unterminatedColumn_,
+                "Unterminated block comment"
+            };
+        }
+    };
+} // namespace mqrz::compiler

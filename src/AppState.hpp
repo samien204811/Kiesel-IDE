@@ -182,6 +182,10 @@ struct AppState {
         return hasActiveFile() && activeFileExt == ".qrz";
     }
 
+    [[nodiscard]] bool hasActiveMqrz() const noexcept {
+        return hasActiveFile() && activeFileExt == ".mqrz";
+    }
+
     [[nodiscard]] bool hasActiveAifs() const noexcept {
         return hasActiveFile() && activeFileExt == ".aifs";
     }

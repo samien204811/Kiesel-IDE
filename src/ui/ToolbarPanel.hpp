@@ -7,6 +7,7 @@
 #include "SimulationController.hpp"
 #include "TextEditor.h"
 #include "imgui.h"
+#include "mqrz/compiler/MqrzCompiler.hpp"
 
 #include <GLFW/glfw3.h>
 #include <algorithm>
@@ -382,9 +383,104 @@ private:
             return;
         }
 
-        const auto res = state.toolchain.compileToAifs(state.currentFile, state.workDir);
-        state.appendLog("\n--- Compile [exit " + std::to_string(res.exitCode) + "] ---\n"
-                        + res.output);
+        // ----------------------------------------------------
+        // MQrz -> MQB
+        // ----------------------------------------------------
+
+        if (state.hasActiveMqrz()) {
+            mqrz::compiler::Compiler compiler;
+
+            const auto result = compiler.compile(editor.GetText());
+
+            if (!result.success) {
+                state.appendLog("\n--- MQrz Compilation Failed ---\n");
+
+                for (const auto &diagnostic: result.diagnostics) {
+                    state.appendLog(
+                        "[Error] Line " +
+                        std::to_string(diagnostic.line) +
+                        ", Column " +
+                        std::to_string(diagnostic.column) +
+                        ": " +
+                        diagnostic.message +
+                        "\n"
+                    );
+                }
+
+                return;
+            }
+
+            const auto bytes = mqrz::serialize(result.program);
+
+            if (bytes.empty()) {
+                state.appendLog(
+                    "\n[Error] MQrz compilation produced invalid MQB bytecode.\n"
+                );
+                return;
+            }
+
+            auto outputPath = state.currentFile;
+            outputPath.replace_extension(".mqb");
+
+            std::ofstream output(
+                outputPath,
+                std::ios::binary | std::ios::trunc
+            );
+
+            if (!output) {
+                state.appendLog(
+                    "\n[Error] Could not create MQB output file: " +
+                    outputPath.string() + "\n"
+                );
+                return;
+            }
+
+            output.write(
+                reinterpret_cast<const char *>(bytes.data()),
+                static_cast<std::streamsize>(bytes.size())
+            );
+
+            if (!output) {
+                state.appendLog(
+                    "\n[Error] Failed while writing MQB output file.\n"
+                );
+                return;
+            }
+
+            state.appendLog(
+                "\n--- MQrz Compilation Successful ---\n"
+                "Source: " + state.currentFile.filename().string() + "\n"
+                "Output: " + outputPath.filename().string() + "\n"
+                "Instructions: " +
+                std::to_string(result.program.code.size()) + "\n"
+                "Pins: " +
+                std::to_string(result.program.pins.size()) + "\n"
+                "Constants: " +
+                std::to_string(result.program.consts.size()) + "\n"
+                "MQB size: " +
+                std::to_string(bytes.size()) + " bytes\n"
+            );
+
+            refreshWorkspace(state);
+            return;
+        }
+
+        // ----------------------------------------------------
+        // Quartz -> AIFS (existing pipeline)
+        // ----------------------------------------------------
+
+        const auto res = state.toolchain.compileToAifs(
+            state.currentFile,
+            state.workDir
+        );
+
+        state.appendLog(
+            "\n--- Compile [exit " +
+            std::to_string(res.exitCode) +
+            "] ---\n" +
+            res.output
+        );
+
         refreshWorkspace(state);
     }
 
