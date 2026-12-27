@@ -37,21 +37,71 @@ namespace mqrz::compiler {
                     scanNumber(tokens, startLine, startColumn);
                 } else {
                     TokenType type;
+                    std::string text(1, c);
 
                     switch (c) {
-                        case '{': type = TokenType::LeftBrace;
+                        case '{':
+                            type = TokenType::LeftBrace;
                             break;
-                        case '}': type = TokenType::RightBrace;
+
+                        case '}':
+                            type = TokenType::RightBrace;
                             break;
-                        case '(': type = TokenType::LeftParen;
+
+                        case '(':
+                            type = TokenType::LeftParen;
                             break;
-                        case ')': type = TokenType::RightParen;
+
+                        case ')':
+                            type = TokenType::RightParen;
                             break;
-                        case '=': type = TokenType::Equal;
+
+                        case '=':
+                            if (peek() == '=') {
+                                advance();
+                                type = TokenType::EqualEqual;
+                                text = "==";
+                            } else {
+                                type = TokenType::Equal;
+                            }
                             break;
-                        case ';': type = TokenType::Semicolon;
+
+                        case '!':
+                            if (peek() == '=') {
+                                advance();
+                                type = TokenType::BangEqual;
+                                text = "!=";
+                            } else {
+                                type = TokenType::Bang;
+                            }
                             break;
-                        case ',': type = TokenType::Comma;
+
+                        case '<':
+                            if (peek() == '=') {
+                                advance();
+                                type = TokenType::LessEqual;
+                                text = "<=";
+                            } else {
+                                type = TokenType::Less;
+                            }
+                            break;
+
+                        case '>':
+                            if (peek() == '=') {
+                                advance();
+                                type = TokenType::GreaterEqual;
+                                text = ">=";
+                            } else {
+                                type = TokenType::Greater;
+                            }
+                            break;
+
+                        case ';':
+                            type = TokenType::Semicolon;
+                            break;
+
+                        case ',':
+                            type = TokenType::Comma;
                             break;
 
                         default:
@@ -65,7 +115,7 @@ namespace mqrz::compiler {
 
                     tokens.push_back({
                         type,
-                        std::string(1, c),
+                        text,
                         startLine,
                         startColumn
                     });

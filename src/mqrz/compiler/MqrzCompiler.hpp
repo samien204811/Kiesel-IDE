@@ -440,45 +440,164 @@ namespace mqrz::compiler {
                 return;
             }
 
-            std::string conditionName;
+            // Optional logical negation.
+            const bool negated = match(TokenType::Bang);
 
-            if (!expectIdentifier(
-                "Expected boolean constant in if condition",
-                conditionName
+            constexpr uint8_t scratchRegister = 0;
+
+            if (matchIdentifier("read")) {
+                if (!expect(
+                    TokenType::LeftParen,
+                    "Expected '(' after read"
+                )) {
+                    return;
+                }
+
+                std::string pinName;
+
+                if (!expectIdentifier(
+                    "Expected pin name inside read()",
+                    pinName
+                )) {
+                    return;
+                }
+
+                if (!expect(
+                    TokenType::RightParen,
+                    "Expected ')' after read pin"
+                )) {
+                    return;
+                }
+
+                const auto pinIt = symbols_.find(pinName);
+
+                if (pinIt == symbols_.end() ||
+                    pinIt->second.kind != SymbolKind::Pin) {
+                    error(token, "Unknown pin: " + pinName);
+                    return;
+                }
+
+                const uint16_t portId = pinIt->second.index;
+
+                if (portId >= program_.pins.size()) {
+                    error(token, "Invalid pin reference: " + pinName);
+                    return;
+                }
+
+                if (program_.pins[portId].kind != 0) {
+                    error(token, "read() requires an input pin: " + pinName);
+                    return;
+                }
+
+                emit(
+                    mqrz::Op::ReadPin,
+                    scratchRegister,
+                    portId,
+                    token.line
+                );
+            } else {
+                std::string conditionName;
+
+                if (!expectIdentifier(
+                    "Expected boolean constant or read() condition",
+                    conditionName
+                )) {
+                    return;
+                }
+
+                const auto conditionIt = symbols_.find(conditionName);
+
+                if (conditionIt == symbols_.end() ||
+                    conditionIt->second.kind != SymbolKind::Constant) {
+                    error(token, "Unknown boolean constant: " + conditionName);
+                    return;
+                }
+
+                const uint16_t constantIndex = conditionIt->second.index;
+
+                if (constantIndex >= program_.consts.size() ||
+                    program_.consts[constantIndex].tag != 0) {
+                    error(token, "if condition must be a boolean constant");
+                    return;
+                }
+
+                emit(
+                    mqrz::Op::LoadConst,
+                    scratchRegister,
+                    constantIndex,
+                    token.line
+                );
+            }
+
+            if (!expect(
+                TokenType::RightParen,
+                "Expected ')' after if condition"
             )) {
                 return;
             }
 
-            if (!expect(TokenType::RightParen, "Expected ')' after if condition")) {
+            if (negated) {
+                /*
+                 * Negated condition:
+                 *
+                 * JmpIfZero -> true branch
+                 * Jmp       -> false branch
+                 *
+                 * This reverses the normal conditional flow
+                 * without requiring a NOT opcode.
+                 */
+
+                const std::size_t trueJump = program_.code.size();
+
+                emit(
+                    mqrz::Op::JmpIfZero,
+                    scratchRegister,
+                    0,
+                    token.line
+                );
+
+                const std::size_t falseJump = program_.code.size();
+
+                emit(
+                    mqrz::Op::Jmp,
+                    0,
+                    0,
+                    token.line
+                );
+
+                // A zero input satisfies the negated condition.
+                patchJump(trueJump, program_.code.size(), token);
+
+                if (!parseBlock("if")) {
+                    return;
+                }
+
+                if (!matchIdentifier("else")) {
+                    patchJump(falseJump, program_.code.size(), token);
+                    return;
+                }
+
+                const std::size_t endJump = program_.code.size();
+
+                emit(
+                    mqrz::Op::Jmp,
+                    0,
+                    0,
+                    token.line
+                );
+
+                // Nonzero input enters the else branch.
+                patchJump(falseJump, program_.code.size(), token);
+
+                if (!parseBlock("else")) {
+                    return;
+                }
+
+                patchJump(endJump, program_.code.size(), token);
                 return;
             }
 
-            const auto conditionIt = symbols_.find(conditionName);
-
-            if (conditionIt == symbols_.end() ||
-                conditionIt->second.kind != SymbolKind::Constant) {
-                error(token, "Unknown boolean constant: " + conditionName);
-                return;
-            }
-
-            const uint16_t constantIndex = conditionIt->second.index;
-
-            if (constantIndex >= program_.consts.size() ||
-                program_.consts[constantIndex].tag != 0) {
-                error(token, "if condition must be a boolean constant");
-                return;
-            }
-
-            constexpr uint8_t scratchRegister = 0;
-
-            emit(
-                mqrz::Op::LoadConst,
-                scratchRegister,
-                constantIndex,
-                token.line
-            );
-
-            // Skip the true branch if the condition evaluates to zero.
+            // Normal, non-negated conditional.
             const std::size_t conditionalJump = program_.code.size();
 
             emit(
@@ -492,13 +611,11 @@ namespace mqrz::compiler {
                 return;
             }
 
-            // No else branch: jump directly to the end of the if statement.
             if (!matchIdentifier("else")) {
                 patchJump(conditionalJump, program_.code.size(), token);
                 return;
             }
 
-            // The true branch must skip the else branch.
             const std::size_t endJump = program_.code.size();
 
             emit(
@@ -508,14 +625,12 @@ namespace mqrz::compiler {
                 token.line
             );
 
-            // The false branch begins immediately after the end jump.
             patchJump(conditionalJump, program_.code.size(), token);
 
             if (!parseBlock("else")) {
                 return;
             }
 
-            // Both branches now converge here.
             patchJump(endJump, program_.code.size(), token);
         }
 

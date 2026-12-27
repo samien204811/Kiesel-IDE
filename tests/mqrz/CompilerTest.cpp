@@ -215,5 +215,142 @@ int main() {
     assert(!invalidCondition.success);
     assert(!invalidCondition.diagnostics.empty());
 
+    // Input pin conditions must generate ReadPin.
+    auto inputCondition = compiler.compile(R"(
+        pin LED = output(2);
+        pin BUTTON = input(4);
+
+        const int HIGH = 1;
+        const int LOW = 0;
+
+        loop {
+            if (read(BUTTON)) {
+                write(LED, HIGH);
+            } else {
+                write(LED, LOW);
+            }
+
+            pause;
+        }
+    )");
+
+    if (!inputCondition.success) {
+        for (const auto &diagnostic: inputCondition.diagnostics) {
+            std::cerr
+                    << diagnostic.line << ":"
+                    << diagnostic.column << ": "
+                    << diagnostic.message << '\n';
+        }
+
+        return 1;
+    }
+
+    const auto &inputCode = inputCondition.program.code;
+
+    assert(opcode(inputCode[0]) == mqrz::Op::ReadPin);
+    assert(operandA(inputCode[0]) == 0);
+    assert(operandB(inputCode[0]) == 1);
+
+    assert(opcode(inputCode[1]) == mqrz::Op::JmpIfZero);
+
+    // Output pins cannot be read.
+    auto invalidRead = compiler.compile(R"(
+        pin LED = output(2);
+
+        if (read(LED)) {
+            halt;
+        }
+    )");
+
+    assert(!invalidRead.success);
+    assert(!invalidRead.diagnostics.empty());
+
+    // Unknown input pins must be rejected.
+    auto unknownInput = compiler.compile(R"(
+        if (read(BUTTON)) {
+            halt;
+        }
+    )");
+
+    assert(!unknownInput.success);
+    assert(!unknownInput.diagnostics.empty());
+
+    // Negated boolean constant.
+    auto negatedConstant = compiler.compile(R"(
+        const bool ENABLED = false;
+
+        if (!ENABLED) {
+            halt;
+        } else {
+            pause;
+        }
+    )");
+
+    if (!negatedConstant.success) {
+        for (const auto &diagnostic: negatedConstant.diagnostics) {
+            std::cerr
+                    << diagnostic.line << ":"
+                    << diagnostic.column << ": "
+                    << diagnostic.message << '\n';
+        }
+
+        return 1;
+    }
+
+    const auto &negatedCode = negatedConstant.program.code;
+
+    assert(opcode(negatedCode[0]) == mqrz::Op::LoadConst);
+    assert(opcode(negatedCode[1]) == mqrz::Op::JmpIfZero);
+    assert(operandB(negatedCode[1]) == 3);
+
+    assert(opcode(negatedCode[2]) == mqrz::Op::Jmp);
+    assert(operandB(negatedCode[2]) == 5);
+
+    assert(opcode(negatedCode[3]) == mqrz::Op::Halt);
+    assert(opcode(negatedCode[4]) == mqrz::Op::Jmp);
+    assert(operandB(negatedCode[4]) == 6);
+
+    assert(opcode(negatedCode[5]) == mqrz::Op::Pause);
+
+    // Negated physical input.
+    auto negatedInput = compiler.compile(R"(
+        pin BUTTON = input(4);
+
+        if (!read(BUTTON)) {
+            halt;
+        }
+    )");
+
+    if (!negatedInput.success) {
+        for (const auto &diagnostic: negatedInput.diagnostics) {
+            std::cerr
+                    << diagnostic.line << ":"
+                    << diagnostic.column << ": "
+                    << diagnostic.message << '\n';
+        }
+
+        return 1;
+    }
+
+    const auto &negatedInputCode = negatedInput.program.code;
+
+    assert(opcode(negatedInputCode[0]) == mqrz::Op::ReadPin);
+    assert(opcode(negatedInputCode[1]) == mqrz::Op::JmpIfZero);
+    assert(opcode(negatedInputCode[2]) == mqrz::Op::Jmp);
+
+    // Nested negated conditions.
+    auto nestedNegation = compiler.compile(R"(
+        const bool OUTER = true;
+        const bool INNER = false;
+
+        if (OUTER) {
+            if (!INNER) {
+                halt;
+            }
+        }
+    )");
+
+    assert(nestedNegation.success);
+
     return 0;
 }

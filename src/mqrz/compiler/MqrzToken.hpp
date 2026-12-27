@@ -15,8 +15,20 @@ namespace mqrz::compiler {
         RightParen,
 
         Equal,
+        EqualEqual,
+
+        Bang,
+        BangEqual,
+
+        Less,
+        LessEqual,
+        Greater,
+        GreaterEqual,
+
         Semicolon,
-        Comma
+        Comma,
+
+        Halt
     };
 
     struct Token {

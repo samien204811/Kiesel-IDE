@@ -16,6 +16,12 @@ namespace mqrz {
         JmpIfZero = 0x06,
         Pause = 0x07,
         Halt = 0xFF,
+        CmpEq = 0x08,
+        CmpNe = 0x09,
+        CmpLt = 0x0A,
+        CmpGt = 0x0B,
+        CmpLe = 0x0C,
+        CmpGe = 0x0D,
     };
 
     struct PinDecl {
@@ -40,6 +46,14 @@ namespace mqrz {
         return static_cast<uint32_t>(op)
                | (static_cast<uint32_t>(a) << 8)
                | (static_cast<uint32_t>(b) << 16);
+    }
+
+    inline uint16_t packCompareOperands(
+        uint8_t leftRegister,
+        uint8_t rightRegister
+    ) {
+        return static_cast<uint16_t>(leftRegister) |
+               (static_cast<uint16_t>(rightRegister) << 8);
     }
 
     inline uint32_t crc32(const uint8_t *data, size_t len) {
