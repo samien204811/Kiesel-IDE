@@ -22,6 +22,10 @@ namespace mqrz {
         CmpGt = 0x0B,
         CmpLe = 0x0C,
         CmpGe = 0x0D,
+        DisplayInit = 0x10,
+        DisplayClear = 0x11,
+        DisplayText = 0x12,
+        DisplayShow = 0x13
     };
 
     struct PinDecl {
@@ -40,6 +44,7 @@ namespace mqrz {
         std::vector<ConstDecl> consts;
         std::vector<uint32_t> code;
         std::vector<uint32_t> lines;
+        std::vector<std::string> strings;
     };
 
     inline uint32_t packInst(Op op, uint8_t a, uint16_t b) {
@@ -76,16 +81,32 @@ namespace mqrz {
         for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>((v >> (i * 8)) & 0xFFu));
     }
 
+    constexpr uint16_t kMqbVersion1 = 1;
+    constexpr uint16_t kMqbVersion2 = 2;
+
+    constexpr uint16_t kFlagSourceLines = 0x0001;
+    constexpr uint16_t kFlagStringTable = 0x0002;
+
+    constexpr size_t kMaxStringCount = 4096;
+    constexpr size_t kMaxStringBytes = 65535;
+
     inline std::vector<uint8_t> serialize(const Program &p) {
         if (!p.lines.empty() && p.lines.size() != p.code.size()) {
             return {};
         }
+
+        if (p.strings.size() > kMaxStringCount) {
+            return {};
+        }
+
         std::vector<uint8_t> body;
+
         for (const auto &pin: p.pins) {
             writeLe(body, pin.portId);
             body.push_back(pin.kind);
             body.push_back(pin.gpio);
         }
+
         for (const auto &c: p.consts) {
             body.push_back(c.tag);
             body.push_back(0);
@@ -93,20 +114,58 @@ namespace mqrz {
             body.push_back(0);
             writeLe(body, static_cast<uint32_t>(c.value));
         }
-        for (uint32_t w: p.code) writeLe(body, w);
-        for (uint32_t ln: p.lines) writeLe(body, ln);
 
-        const uint16_t flags = p.lines.empty() ? 0u : 1u;
+        for (uint32_t w: p.code) {
+            writeLe(body, w);
+        }
+
+        for (uint32_t ln: p.lines) {
+            writeLe(body, ln);
+        }
+
+        for (const auto &str: p.strings) {
+            if (str.size() > kMaxStringBytes) {
+                return {};
+            }
+
+            writeLe(body, static_cast<uint16_t>(str.size()));
+
+            body.insert(
+                body.end(),
+                str.begin(),
+                str.end()
+            );
+        }
+
+        uint16_t flags = 0;
+
+        if (!p.lines.empty()) {
+            flags |= kFlagSourceLines;
+        }
+
+        if (!p.strings.empty()) {
+            flags |= kFlagStringTable;
+        }
+
+        const uint16_t version =
+                p.strings.empty() ? kMqbVersion1 : kMqbVersion2;
+
         std::vector<uint8_t> out;
         out.reserve(24 + body.size());
+
         out.insert(out.end(), {'M', 'Q', 'B', '\0'});
-        writeLe(out, static_cast<uint16_t>(1u));
+
+        writeLe(out, version);
         writeLe(out, flags);
+
         writeLe(out, static_cast<uint32_t>(p.pins.size()));
         writeLe(out, static_cast<uint32_t>(p.consts.size()));
         writeLe(out, static_cast<uint32_t>(p.code.size()));
+
         writeLe(out, crc32(body.data(), body.size()));
+
         out.insert(out.end(), body.begin(), body.end());
+
         return out;
     }
 

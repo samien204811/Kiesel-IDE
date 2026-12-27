@@ -61,6 +61,11 @@ namespace mqrz::compiler {
             Constant
         };
 
+        enum class ConditionValueType {
+            Boolean,
+            Integer
+        };
+
         struct Symbol {
             SymbolKind kind;
             uint16_t index;
@@ -433,6 +438,118 @@ namespace mqrz::compiler {
             emit(mqrz::Op::Pause, 0, 0, token.line);
         }
 
+        bool parseConditionOperand(
+            uint8_t targetRegister,
+            const Token &ifToken,
+            ConditionValueType &valueType,
+            bool &isRead
+        ) {
+            isRead = false;
+
+            // read(INPUT_PIN)
+            if (matchIdentifier("read")) {
+                if (!expect(
+                    TokenType::LeftParen,
+                    "Expected '(' after read"
+                )) {
+                    return false;
+                }
+
+                std::string pinName;
+
+                if (!expectIdentifier(
+                    "Expected pin name inside read()",
+                    pinName
+                )) {
+                    return false;
+                }
+
+                if (!expect(
+                    TokenType::RightParen,
+                    "Expected ')' after read pin"
+                )) {
+                    return false;
+                }
+
+                const auto pinIt = symbols_.find(pinName);
+
+                if (pinIt == symbols_.end() ||
+                    pinIt->second.kind != SymbolKind::Pin) {
+                    error(ifToken, "Unknown pin: " + pinName);
+                    return false;
+                }
+
+                const uint16_t portId = pinIt->second.index;
+
+                if (portId >= program_.pins.size()) {
+                    error(ifToken, "Invalid pin reference: " + pinName);
+                    return false;
+                }
+
+                if (program_.pins[portId].kind != 0) {
+                    error(ifToken, "read() requires an input pin: " + pinName);
+                    return false;
+                }
+
+                emit(
+                    mqrz::Op::ReadPin,
+                    targetRegister,
+                    portId,
+                    ifToken.line
+                );
+
+                valueType = ConditionValueType::Integer;
+                isRead = true;
+
+                return !failed_;
+            }
+
+            // Constant operand
+            std::string constantName;
+
+            if (!expectIdentifier(
+                "Expected constant name or read() condition",
+                constantName
+            )) {
+                return false;
+            }
+
+            const auto constantIt = symbols_.find(constantName);
+
+            if (constantIt == symbols_.end() ||
+                constantIt->second.kind != SymbolKind::Constant) {
+                error(ifToken, "Unknown constant: " + constantName);
+                return false;
+            }
+
+            const uint16_t constantIndex = constantIt->second.index;
+
+            if (constantIndex >= program_.consts.size()) {
+                error(ifToken, "Invalid constant reference: " + constantName);
+                return false;
+            }
+
+            const auto &constant = program_.consts[constantIndex];
+
+            if (constant.tag == 0) {
+                valueType = ConditionValueType::Boolean;
+            } else if (constant.tag == 1) {
+                valueType = ConditionValueType::Integer;
+            } else {
+                error(ifToken, "Unsupported constant type: " + constantName);
+                return false;
+            }
+
+            emit(
+                mqrz::Op::LoadConst,
+                targetRegister,
+                constantIndex,
+                ifToken.line
+            );
+
+            return !failed_;
+        }
+
         void parseIf() {
             const Token token = previous();
 
@@ -443,90 +560,109 @@ namespace mqrz::compiler {
             // Optional logical negation.
             const bool negated = match(TokenType::Bang);
 
-            constexpr uint8_t scratchRegister = 0;
+            constexpr uint8_t leftRegister = 0;
+            constexpr uint8_t rightRegister = 1;
 
-            if (matchIdentifier("read")) {
-                if (!expect(
-                    TokenType::LeftParen,
-                    "Expected '(' after read"
-                )) {
+            ConditionValueType leftType;
+            bool leftIsRead = false;
+
+            if (!parseConditionOperand(
+                leftRegister, token, leftType, leftIsRead)) {
+                return;
+            }
+
+            // Check whether this is a comparison expression.
+            bool hasComparison = false;
+            mqrz::Op comparisonOp = mqrz::Op::CmpEq;
+
+            if (!check(TokenType::RightParen)) {
+                const Token operatorToken = current();
+
+                switch (operatorToken.type) {
+                    case TokenType::EqualEqual:
+                        comparisonOp = mqrz::Op::CmpEq;
+                        hasComparison = true;
+                        break;
+
+                    case TokenType::BangEqual:
+                        comparisonOp = mqrz::Op::CmpNe;
+                        hasComparison = true;
+                        break;
+
+                    case TokenType::Less:
+                        comparisonOp = mqrz::Op::CmpLt;
+                        hasComparison = true;
+                        break;
+
+                    case TokenType::Greater:
+                        comparisonOp = mqrz::Op::CmpGt;
+                        hasComparison = true;
+                        break;
+
+                    case TokenType::LessEqual:
+                        comparisonOp = mqrz::Op::CmpLe;
+                        hasComparison = true;
+                        break;
+
+                    case TokenType::GreaterEqual:
+                        comparisonOp = mqrz::Op::CmpGe;
+                        hasComparison = true;
+                        break;
+
+                    default:
+                        break;
+                }
+
+                if (!hasComparison) {
+                    error(current(), "Expected comparison operator or ')' after condition");
                     return;
                 }
 
-                std::string pinName;
+                advance();
 
-                if (!expectIdentifier(
-                    "Expected pin name inside read()",
-                    pinName
-                )) {
+                if (negated) {
+                    error(operatorToken, "Negation before a comparison is not supported");
                     return;
                 }
 
-                if (!expect(
-                    TokenType::RightParen,
-                    "Expected ')' after read pin"
-                )) {
+                ConditionValueType rightType;
+                bool rightIsRead = false;
+
+                if (!parseConditionOperand(
+                    rightRegister, token, rightType, rightIsRead)) {
                     return;
                 }
 
-                const auto pinIt = symbols_.find(pinName);
-
-                if (pinIt == symbols_.end() ||
-                    pinIt->second.kind != SymbolKind::Pin) {
-                    error(token, "Unknown pin: " + pinName);
+                // Both operands must have compatible types.
+                if (leftType != rightType) {
+                    error(
+                        operatorToken,
+                        "Comparison operands must have matching types"
+                    );
                     return;
                 }
 
-                const uint16_t portId = pinIt->second.index;
-
-                if (portId >= program_.pins.size()) {
-                    error(token, "Invalid pin reference: " + pinName);
-                    return;
-                }
-
-                if (program_.pins[portId].kind != 0) {
-                    error(token, "read() requires an input pin: " + pinName);
+                // Relational comparisons are only supported for integers.
+                if (leftType != ConditionValueType::Integer &&
+                    comparisonOp != mqrz::Op::CmpEq &&
+                    comparisonOp != mqrz::Op::CmpNe) {
+                    error(
+                        operatorToken,
+                        "Ordering comparisons require integer operands"
+                    );
                     return;
                 }
 
                 emit(
-                    mqrz::Op::ReadPin,
-                    scratchRegister,
-                    portId,
+                    comparisonOp,
+                    leftRegister,
+                    mqrz::packCompareOperands(leftRegister, rightRegister),
                     token.line
                 );
-            } else {
-                std::string conditionName;
-
-                if (!expectIdentifier(
-                    "Expected boolean constant or read() condition",
-                    conditionName
-                )) {
-                    return;
-                }
-
-                const auto conditionIt = symbols_.find(conditionName);
-
-                if (conditionIt == symbols_.end() ||
-                    conditionIt->second.kind != SymbolKind::Constant) {
-                    error(token, "Unknown boolean constant: " + conditionName);
-                    return;
-                }
-
-                const uint16_t constantIndex = conditionIt->second.index;
-
-                if (constantIndex >= program_.consts.size() ||
-                    program_.consts[constantIndex].tag != 0) {
-                    error(token, "if condition must be a boolean constant");
-                    return;
-                }
-
-                emit(
-                    mqrz::Op::LoadConst,
-                    scratchRegister,
-                    constantIndex,
-                    token.line
-                );
+            } else if (!leftIsRead &&
+                       leftType == ConditionValueType::Integer) {
+                error(token, "Standalone if condition must be boolean or read()");
+                return;
             }
 
             if (!expect(
@@ -535,7 +671,7 @@ namespace mqrz::compiler {
             )) {
                 return;
             }
-
+            constexpr uint8_t scratchRegister = 0;
             if (negated) {
                 /*
                  * Negated condition:

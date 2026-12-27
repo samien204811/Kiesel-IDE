@@ -124,3 +124,22 @@ add_test(
         NAME MqrzCompilerTest
         COMMAND MqrzCompilerTest
 )
+
+# ----------------------------------------------------
+# MQrz Bytecode Format Tests
+# ----------------------------------------------------
+
+add_executable(MqrzBytecodeFormatTest
+        tests/mqrz/BytecodeFormatTest.cpp
+)
+
+target_include_directories(MqrzBytecodeFormatTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzBytecodeFormatTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzBytecodeFormatTest
+        COMMAND MqrzBytecodeFormatTest
+)

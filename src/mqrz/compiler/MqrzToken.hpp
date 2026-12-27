@@ -8,6 +8,7 @@ namespace mqrz::compiler {
         End,
         Identifier,
         Number,
+        String,
 
         LeftBrace,
         RightBrace,
@@ -27,6 +28,7 @@ namespace mqrz::compiler {
 
         Semicolon,
         Comma,
+        Dot,
 
         Halt
     };

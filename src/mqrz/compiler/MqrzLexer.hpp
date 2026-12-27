@@ -35,6 +35,8 @@ namespace mqrz::compiler {
                     scanIdentifier(tokens, startLine, startColumn);
                 } else if (std::isdigit(static_cast<unsigned char>(c))) {
                     scanNumber(tokens, startLine, startColumn);
+                } else if (c == '"') {
+                    scanString(tokens, diagnostics, startLine, startColumn);
                 } else {
                     TokenType type;
                     std::string text(1, c);
@@ -102,6 +104,10 @@ namespace mqrz::compiler {
 
                         case ',':
                             type = TokenType::Comma;
+                            break;
+
+                        case '.':
+                            type = TokenType::Dot;
                             break;
 
                         default:
@@ -257,6 +263,89 @@ namespace mqrz::compiler {
             tokens.push_back({
                 TokenType::Number,
                 source_.substr(start, position_ - start),
+                startLine,
+                startColumn
+            });
+        }
+
+        void scanString(
+            std::vector<Token> &tokens,
+            std::vector<Diagnostic> &diagnostics,
+            std::size_t startLine,
+            std::size_t startColumn
+        ) {
+            std::string value;
+            bool closed = false;
+
+            while (!isAtEnd()) {
+                const char c = advance();
+
+                if (c == '"') {
+                    closed = true;
+                    break;
+                }
+
+                if (c == '\n') {
+                    diagnostics.push_back({
+                        startLine,
+                        startColumn,
+                        "Unterminated string literal"
+                    });
+                    return;
+                }
+
+                if (c == '\\') {
+                    if (isAtEnd()) {
+                        break;
+                    }
+
+                    const char escaped = advance();
+
+                    switch (escaped) {
+                        case '"':
+                            value += '"';
+                            break;
+
+                        case '\\':
+                            value += '\\';
+                            break;
+
+                        case 'n':
+                            value += '\n';
+                            break;
+
+                        case 't':
+                            value += '\t';
+                            break;
+
+                        default:
+                            diagnostics.push_back({
+                                line_,
+                                column_ - 1,
+                                std::string("Unsupported escape sequence '\\") +
+                                escaped + "'"
+                            });
+                            return;
+                    }
+
+                    continue;
+                }
+
+                value += c;
+            }
+
+            if (!closed) {
+                diagnostics.push_back({
+                    startLine,
+                    startColumn,
+                    "Unterminated string literal"
+                });
+                return;
+            }
+
+            tokens.push_back({
+                TokenType::String,
+                value,
                 startLine,
                 startColumn
             });
