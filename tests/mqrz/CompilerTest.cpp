@@ -118,5 +118,102 @@ int main() {
     std::cout << "Instructions: " << program.code.size() << '\n';
     std::cout << "MQB size: " << bytes.size() << " bytes\n";
 
+    // Verify if/else bytecode generation.
+    auto conditional = compiler.compile(R"(
+        pin LED = output(2);
+
+        const bool ENABLED = true;
+        const int HIGH = 1;
+        const int LOW = 0;
+
+        loop {
+            if (ENABLED) {
+                write(LED, HIGH);
+            } else {
+                write(LED, LOW);
+            }
+
+            pause;
+        }
+    )");
+
+    if (!conditional.success) {
+        for (const auto &diagnostic: conditional.diagnostics) {
+            std::cerr
+                    << diagnostic.line << ":"
+                    << diagnostic.column << ": "
+                    << diagnostic.message << '\n';
+        }
+
+        return 1;
+    }
+
+    const auto &conditionalCode = conditional.program.code;
+
+    assert(conditionalCode.size() == 10);
+
+    // Load ENABLED into register 0.
+    assert(opcode(conditionalCode[0]) == mqrz::Op::LoadConst);
+    assert(operandA(conditionalCode[0]) == 0);
+    assert(operandB(conditionalCode[0]) == 0);
+
+    // If ENABLED is zero, jump to the else branch.
+    assert(opcode(conditionalCode[1]) == mqrz::Op::JmpIfZero);
+    assert(operandA(conditionalCode[1]) == 0);
+    assert(operandB(conditionalCode[1]) == 5);
+
+    // True branch: write HIGH.
+    assert(opcode(conditionalCode[2]) == mqrz::Op::LoadConst);
+    assert(operandB(conditionalCode[2]) == 1);
+    assert(opcode(conditionalCode[3]) == mqrz::Op::WritePin);
+
+    // Skip the else branch.
+    assert(opcode(conditionalCode[4]) == mqrz::Op::Jmp);
+    assert(operandB(conditionalCode[4]) == 7);
+
+    // False branch: write LOW.
+    assert(opcode(conditionalCode[5]) == mqrz::Op::LoadConst);
+    assert(operandB(conditionalCode[5]) == 2);
+    assert(opcode(conditionalCode[6]) == mqrz::Op::WritePin);
+
+    // Both branches converge at pause.
+    assert(opcode(conditionalCode[7]) == mqrz::Op::Pause);
+
+    // Loop back to the beginning.
+    assert(opcode(conditionalCode[8]) == mqrz::Op::Jmp);
+    assert(operandB(conditionalCode[8]) == 0);
+
+    assert(opcode(conditionalCode[9]) == mqrz::Op::Halt);
+
+    // Nested conditionals must compile.
+    auto nested = compiler.compile(R"(
+        const bool OUTER = true;
+        const bool INNER = false;
+
+        if (OUTER) {
+            if (INNER) {
+                halt;
+            } else {
+                pause;
+            }
+        } else {
+            halt;
+        }
+    )");
+
+    assert(nested.success);
+
+    // Integer constants must not be accepted as conditions.
+    auto invalidCondition = compiler.compile(R"(
+        const int VALUE = 1;
+
+        if (VALUE) {
+            halt;
+        }
+    )");
+
+    assert(!invalidCondition.success);
+    assert(!invalidCondition.diagnostics.empty());
+
     return 0;
 }

@@ -180,6 +180,11 @@ namespace mqrz::compiler {
                 return;
             }
 
+            if (matchIdentifier("if")) {
+                parseIf();
+                return;
+            }
+
             if (matchIdentifier("halt")) {
                 parseHalt();
                 return;
@@ -426,6 +431,146 @@ namespace mqrz::compiler {
             }
 
             emit(mqrz::Op::Pause, 0, 0, token.line);
+        }
+
+        void parseIf() {
+            const Token token = previous();
+
+            if (!expect(TokenType::LeftParen, "Expected '(' after if")) {
+                return;
+            }
+
+            std::string conditionName;
+
+            if (!expectIdentifier(
+                "Expected boolean constant in if condition",
+                conditionName
+            )) {
+                return;
+            }
+
+            if (!expect(TokenType::RightParen, "Expected ')' after if condition")) {
+                return;
+            }
+
+            const auto conditionIt = symbols_.find(conditionName);
+
+            if (conditionIt == symbols_.end() ||
+                conditionIt->second.kind != SymbolKind::Constant) {
+                error(token, "Unknown boolean constant: " + conditionName);
+                return;
+            }
+
+            const uint16_t constantIndex = conditionIt->second.index;
+
+            if (constantIndex >= program_.consts.size() ||
+                program_.consts[constantIndex].tag != 0) {
+                error(token, "if condition must be a boolean constant");
+                return;
+            }
+
+            constexpr uint8_t scratchRegister = 0;
+
+            emit(
+                mqrz::Op::LoadConst,
+                scratchRegister,
+                constantIndex,
+                token.line
+            );
+
+            // Skip the true branch if the condition evaluates to zero.
+            const std::size_t conditionalJump = program_.code.size();
+
+            emit(
+                mqrz::Op::JmpIfZero,
+                scratchRegister,
+                0,
+                token.line
+            );
+
+            if (!parseBlock("if")) {
+                return;
+            }
+
+            // No else branch: jump directly to the end of the if statement.
+            if (!matchIdentifier("else")) {
+                patchJump(conditionalJump, program_.code.size(), token);
+                return;
+            }
+
+            // The true branch must skip the else branch.
+            const std::size_t endJump = program_.code.size();
+
+            emit(
+                mqrz::Op::Jmp,
+                0,
+                0,
+                token.line
+            );
+
+            // The false branch begins immediately after the end jump.
+            patchJump(conditionalJump, program_.code.size(), token);
+
+            if (!parseBlock("else")) {
+                return;
+            }
+
+            // Both branches now converge here.
+            patchJump(endJump, program_.code.size(), token);
+        }
+
+        bool parseBlock(const std::string &blockName) {
+            if (!expect(
+                TokenType::LeftBrace,
+                "Expected '{' after " + blockName
+            )) {
+                return false;
+            }
+
+            while (!check(TokenType::RightBrace) &&
+                   !check(TokenType::End) &&
+                   !failed_) {
+                parseStatement();
+            }
+
+            if (failed_) {
+                return false;
+            }
+
+            if (!expect(
+                TokenType::RightBrace,
+                "Expected '}' after " + blockName + " block"
+            )) {
+                return false;
+            }
+
+            return true;
+        }
+
+        void patchJump(
+            std::size_t instructionIndex,
+            std::size_t target,
+            const Token &sourceToken
+        ) {
+            if (target > std::numeric_limits<uint16_t>::max()) {
+                error(sourceToken, "Conditional jump target exceeds bytecode range");
+                return;
+            }
+
+            if (instructionIndex >= program_.code.size()) {
+                error(sourceToken, "Invalid conditional jump instruction");
+                return;
+            }
+
+            program_.code[instructionIndex] = mqrz::packInst(
+                static_cast<mqrz::Op>(
+                    program_.code[instructionIndex] & 0xFFu
+                ),
+                static_cast<uint8_t>(
+                    (program_.code[instructionIndex] >> 8) & 0xFFu
+                ),
+                static_cast<uint16_t>(target)
+            );
         }
 
         void parseLoop() {
