@@ -35,6 +35,7 @@ namespace mqrz::compiler {
             symbols_.clear();
             failed_ = false;
             diagnostics_.clear();
+            displayDeclared_ = false;
 
             while (!check(TokenType::End) && !failed_) {
                 parseStatement();
@@ -58,7 +59,8 @@ namespace mqrz::compiler {
     private:
         enum class SymbolKind {
             Pin,
-            Constant
+            Constant,
+            Display
         };
 
         enum class ConditionValueType {
@@ -79,6 +81,7 @@ namespace mqrz::compiler {
 
         std::vector<Diagnostic> diagnostics_;
         bool failed_ = false;
+        bool displayDeclared_ = false;
 
         const Token &current() const {
             return tokens_[position_];
@@ -170,6 +173,11 @@ namespace mqrz::compiler {
                 return;
             }
 
+            if (matchIdentifier("display")) {
+                parseDisplayDeclaration();
+                return;
+            }
+
             if (matchIdentifier("write")) {
                 parseWrite();
                 return;
@@ -192,6 +200,13 @@ namespace mqrz::compiler {
 
             if (matchIdentifier("halt")) {
                 parseHalt();
+                return;
+            }
+
+            if (check(TokenType::Identifier) &&
+                position_ + 1 < tokens_.size() &&
+                tokens_[position_ + 1].type == TokenType::Dot) {
+                parseDisplayMethod();
                 return;
             }
 
@@ -356,6 +371,225 @@ namespace mqrz::compiler {
             }
 
             program_.consts.push_back({tag, value});
+        }
+
+        void parseDisplayDeclaration() {
+            const Token declarationToken = previous();
+
+            if (displayDeclared_) {
+                error(declarationToken, "Only one display is currently supported");
+                return;
+            }
+
+            std::string name;
+
+            if (!expectIdentifier("Expected display name", name)) {
+                return;
+            }
+
+            if (!expect(TokenType::Equal, "Expected '=' after display name")) {
+                return;
+            }
+
+            if (!matchIdentifier("ssd1306")) {
+                error(current(), "Expected ssd1306(...) display constructor");
+                return;
+            }
+
+            if (!expect(TokenType::LeftParen, "Expected '(' after ssd1306")) {
+                return;
+            }
+
+            if (!check(TokenType::Number)) {
+                error(current(), "Expected display width");
+                return;
+            }
+
+            uint32_t width = 0;
+
+            if (!parseUnsignedNumber(width)) {
+                return;
+            }
+
+            if (!expect(TokenType::Comma, "Expected ',' between display dimensions")) {
+                return;
+            }
+
+            if (!check(TokenType::Number)) {
+                error(current(), "Expected display height");
+                return;
+            }
+
+            uint32_t height = 0;
+
+            if (!parseUnsignedNumber(height)) {
+                return;
+            }
+
+            if (!expect(TokenType::RightParen, "Expected ')' after display dimensions")) {
+                return;
+            }
+
+            if (!expect(TokenType::Semicolon, "Expected ';' after display declaration")) {
+                return;
+            }
+
+            if (width == 0 || width > 255) {
+                error(declarationToken, "Display width must be between 1 and 255");
+                return;
+            }
+
+            if (height == 0 || height > 255) {
+                error(declarationToken, "Display height must be between 1 and 255");
+                return;
+            }
+
+            if (!declareSymbol(name, SymbolKind::Display, 0)) {
+                return;
+            }
+
+            displayDeclared_ = true;
+
+            emit(
+                mqrz::Op::DisplayInit,
+                static_cast<uint8_t>(width),
+                static_cast<uint16_t>(height),
+                declarationToken.line
+            );
+        }
+
+        void parseDisplayMethod() {
+            const Token objectToken = current();
+
+            std::string displayName;
+
+            if (!expectIdentifier("Expected display name", displayName)) {
+                return;
+            }
+
+            if (!expect(TokenType::Dot, "Expected '.' after display name")) {
+                return;
+            }
+
+            std::string methodName;
+
+            if (!expectIdentifier("Expected display method name", methodName)) {
+                return;
+            }
+
+            const auto displayIt = symbols_.find(displayName);
+
+            if (displayIt == symbols_.end() ||
+                displayIt->second.kind != SymbolKind::Display) {
+                error(objectToken, "Unknown display: " + displayName);
+                return;
+            }
+
+            if (!expect(TokenType::LeftParen, "Expected '(' after display method")) {
+                return;
+            }
+
+            if (methodName == "clear") {
+                if (!expect(TokenType::RightParen, "clear() takes no arguments")) {
+                    return;
+                }
+
+                if (!expect(TokenType::Semicolon, "Expected ';' after clear()")) {
+                    return;
+                }
+
+                emit(mqrz::Op::DisplayClear, 0, 0, objectToken.line);
+                return;
+            }
+
+            if (methodName == "show") {
+                if (!expect(TokenType::RightParen, "show() takes no arguments")) {
+                    return;
+                }
+
+                if (!expect(TokenType::Semicolon, "Expected ';' after show()")) {
+                    return;
+                }
+
+                emit(mqrz::Op::DisplayShow, 0, 0, objectToken.line);
+                return;
+            }
+
+            if (methodName == "text") {
+                if (!check(TokenType::String)) {
+                    error(current(), "Expected string literal as first text() argument");
+                    return;
+                }
+
+                const Token stringToken = advance();
+
+                if (!expect(TokenType::Comma, "Expected ',' after text string")) {
+                    return;
+                }
+
+                if (!check(TokenType::Number)) {
+                    error(current(), "Expected text X coordinate");
+                    return;
+                }
+
+                uint32_t x = 0;
+
+                if (!parseUnsignedNumber(x)) {
+                    return;
+                }
+
+                if (!expect(TokenType::Comma, "Expected ',' between text coordinates")) {
+                    return;
+                }
+
+                if (!check(TokenType::Number)) {
+                    error(current(), "Expected text Y coordinate");
+                    return;
+                }
+
+                uint32_t y = 0;
+
+                if (!parseUnsignedNumber(y)) {
+                    return;
+                }
+
+                if (!expect(TokenType::RightParen, "Expected ')' after text arguments")) {
+                    return;
+                }
+
+                if (!expect(TokenType::Semicolon, "Expected ';' after text()")) {
+                    return;
+                }
+
+                if (x > 255 || y > 255) {
+                    error(objectToken, "Text coordinates must be between 0 and 255");
+                    return;
+                }
+
+                if (program_.strings.size() >= 256) {
+                    error(stringToken, "Too many display strings (maximum 256)");
+                    return;
+                }
+
+                const uint8_t stringIndex =
+                        static_cast<uint8_t>(program_.strings.size());
+
+                program_.strings.push_back(stringToken.text);
+
+                const uint16_t coordinates =
+                        static_cast<uint16_t>((y << 8) | x);
+
+                emit(
+                    mqrz::Op::DisplayText,
+                    stringIndex,
+                    coordinates,
+                    objectToken.line
+                );
+
+                return;
+            }
+
+            error(previous(), "Unknown display method: " + methodName);
         }
 
         void parseWrite() {

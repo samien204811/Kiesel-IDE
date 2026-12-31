@@ -143,3 +143,163 @@ add_test(
         NAME MqrzBytecodeFormatTest
         COMMAND MqrzBytecodeFormatTest
 )
+
+# ----------------------------------------------------
+# MQrz Lexer Tests
+# ----------------------------------------------------
+
+add_executable(MqrzLexerTest
+        tests/mqrz/LexerTest.cpp
+)
+
+target_include_directories(MqrzLexerTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzLexerTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzLexerTest
+        COMMAND MqrzLexerTest
+)
+
+
+# ----------------------------------------------------
+# MQrz Compiler Diagnostics Tests
+# ----------------------------------------------------
+
+add_executable(MqrzCompilerDiagnosticsTest
+        tests/mqrz/CompilerDiagnosticsTest.cpp
+)
+
+target_include_directories(MqrzCompilerDiagnosticsTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzCompilerDiagnosticsTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzCompilerDiagnosticsTest
+        COMMAND MqrzCompilerDiagnosticsTest
+)
+
+
+# ----------------------------------------------------
+# MQrz Bytecode Boundary Tests
+# ----------------------------------------------------
+
+add_executable(MqrzBytecodeBoundaryTest
+        tests/mqrz/BytecodeBoundaryTest.cpp
+)
+
+target_include_directories(MqrzBytecodeBoundaryTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzBytecodeBoundaryTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzBytecodeBoundaryTest
+        COMMAND MqrzBytecodeBoundaryTest
+)
+
+# ----------------------------------------------------
+# MQrz KDP Protocol Tests
+# ----------------------------------------------------
+
+add_executable(MqrzKdpProtocolTest
+        tests/mqrz/KdpProtocolTest.cpp
+)
+
+target_include_directories(MqrzKdpProtocolTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzKdpProtocolTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzKdpProtocolTest
+        COMMAND MqrzKdpProtocolTest
+)
+
+# ----------------------------------------------------
+# MQrz Serial Port Tests
+# ----------------------------------------------------
+
+add_executable(MqrzSerialPortTest
+        tests/mqrz/SerialPortTest.cpp
+)
+
+target_include_directories(MqrzSerialPortTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzSerialPortTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzSerialPortTest
+        COMMAND MqrzSerialPortTest
+)
+
+# ----------------------------------------------------
+# MQrz KDP Session Tests
+# ----------------------------------------------------
+add_executable(MqrzKdpSessionTest
+        tests/mqrz/KdpSessionTest.cpp
+)
+
+target_include_directories(MqrzKdpSessionTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzKdpSessionTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzKdpSessionTest
+        COMMAND MqrzKdpSessionTest
+)
+
+# ----------------------------------------------------
+# MQrz KDP UI Controller Tests
+# ----------------------------------------------------
+add_executable(MqrzKdpUiControllerTest
+        tests/mqrz/KdpUiControllerTest.cpp
+)
+
+target_include_directories(MqrzKdpUiControllerTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(MqrzKdpUiControllerTest PRIVATE cxx_std_17)
+
+add_test(
+        NAME MqrzKdpUiControllerTest
+        COMMAND MqrzKdpUiControllerTest
+)
+
+# ----------------------------------------------------
+# MQrz Master Test Suite
+# ----------------------------------------------------
+
+add_executable(MasterTest
+        tests/MasterTest.cpp
+)
+
+target_compile_features(MasterTest PRIVATE cxx_std_17)
+
+add_dependencies(MasterTest
+        MqrzCompilerTest
+        MqrzBytecodeFormatTest
+        MqrzLexerTest
+        MqrzCompilerDiagnosticsTest
+        MqrzBytecodeBoundaryTest
+        MqrzKdpProtocolTest
+        MqrzSerialPortTest
+        MqrzKdpSessionTest
+        MqrzKdpUiControllerTest
+)
+
+add_test(
+        NAME MqrzMasterTest
+        COMMAND MasterTest
+)

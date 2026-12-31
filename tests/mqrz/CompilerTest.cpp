@@ -16,7 +16,129 @@ static uint16_t operandB(uint32_t instruction) {
     return static_cast<uint16_t>((instruction >> 16) & 0xFFFFu);
 }
 
+static void testDisplayCompilation() {
+    mqrz::compiler::Compiler compiler;
+
+    const auto result = compiler.compile(R"(
+        display OLED = ssd1306(128, 64);
+
+        OLED.clear();
+        OLED.text("Hello, MQrz!", 0, 0);
+        OLED.text("KieselIDE", 0, 16);
+        OLED.show();
+
+        halt;
+    )");
+
+    if (!result.success) {
+        for (const auto &diagnostic: result.diagnostics) {
+            std::cerr
+                    << diagnostic.line << ":"
+                    << diagnostic.column << ": "
+                    << diagnostic.message << '\n';
+        }
+    }
+
+    assert(result.success);
+
+    const auto &program = result.program;
+
+    assert(program.pins.empty());
+    assert(program.strings.size() == 2);
+    assert(program.strings[0] == "Hello, MQrz!");
+    assert(program.strings[1] == "KieselIDE");
+
+    assert(program.code.size() == 7);
+    assert(program.lines.size() == program.code.size());
+
+    assert(opcode(program.code[5]) == mqrz::Op::Halt);
+    assert(opcode(program.code[6]) == mqrz::Op::Halt);
+
+    // DisplayInit: 128 x 64.
+    assert(opcode(program.code[0]) == mqrz::Op::DisplayInit);
+    assert(operandA(program.code[0]) == 128);
+    assert(operandB(program.code[0]) == 64);
+
+    // DisplayClear.
+    assert(opcode(program.code[1]) == mqrz::Op::DisplayClear);
+
+    // DisplayText: string 0, coordinates (0, 0).
+    assert(opcode(program.code[2]) == mqrz::Op::DisplayText);
+    assert(operandA(program.code[2]) == 0);
+    assert(operandB(program.code[2]) == 0);
+
+    // DisplayText: string 1, coordinates (0, 16).
+    assert(opcode(program.code[3]) == mqrz::Op::DisplayText);
+    assert(operandA(program.code[3]) == 1);
+    assert(operandB(program.code[3]) == 0x1000);
+
+    // DisplayShow.
+    assert(opcode(program.code[4]) == mqrz::Op::DisplayShow);
+
+    // MQB v2 must preserve the string table.
+    const auto bytes = mqrz::serialize(program);
+
+    assert(!bytes.empty());
+
+    const uint16_t version = static_cast<uint16_t>(
+        bytes[4] |
+        (static_cast<uint16_t>(bytes[5]) << 8)
+    );
+
+    assert(version == mqrz::kMqbVersion2);
+
+    std::cout << "[PASS] OLED display compilation\n";
+}
+
+static void testInvalidDisplayPrograms() {
+    mqrz::compiler::Compiler compiler;
+
+    // Zero display width.
+    assert(!compiler.compile(R"(
+        display OLED = ssd1306(0, 64);
+    )").success);
+
+    // Unsupported display dimensions.
+    assert(!compiler.compile(R"(
+        display OLED = ssd1306(128, 256);
+    )").success);
+
+    // Duplicate display declaration.
+    assert(!compiler.compile(R"(
+        display OLED = ssd1306(128, 64);
+        display SCREEN = ssd1306(128, 64);
+    )").success);
+
+    // Unknown display.
+    assert(!compiler.compile(R"(
+        UNKNOWN.clear();
+    )").success);
+
+    // Unknown display method.
+    assert(!compiler.compile(R"(
+        display OLED = ssd1306(128, 64);
+        OLED.refresh();
+    )").success);
+
+    // Invalid text coordinate.
+    assert(!compiler.compile(R"(
+        display OLED = ssd1306(128, 64);
+        OLED.text("Invalid", 256, 0);
+    )").success);
+
+    // Wrong number of clear() arguments.
+    assert(!compiler.compile(R"(
+        display OLED = ssd1306(128, 64);
+        OLED.clear(1);
+    )").success);
+
+    std::cout << "[PASS] Invalid OLED programs rejected\n";
+}
+
 int main() {
+    testDisplayCompilation();
+    testInvalidDisplayPrograms();
+
     const std::string source = R"(
         // Declare an output pin.
         pin LED = output(2);
