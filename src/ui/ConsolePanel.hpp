@@ -16,6 +16,7 @@
 #include <string_view>
 #include <vector>
 #include "MqrzDevicePanel.hpp"
+#include "QuartzAIPanel.hpp"
 
 class ConsolePanel {
 public:
@@ -56,7 +57,7 @@ public:
                 MqrzDevicePanel::render();
                 break;
             case Tab::QuartzAI:
-                renderQuartzAI(state, editorText, selectedText);
+                QuartzAIPanel::render(state, editorText, selectedText);
                 break;
         }
         ImGui::EndChild();
@@ -66,7 +67,6 @@ public:
         popTheme();
     }
 
-public:
     static void shutdown() {
         kiesel::ai::QuartzAIAssistant::shutdown();
 
