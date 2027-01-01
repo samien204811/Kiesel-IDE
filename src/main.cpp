@@ -39,6 +39,7 @@
 
 #include "SimulationController.hpp"
 #include "ui/AIFSVisualizerPanel.hpp"
+#include "ui/QuartzAIPanel.hpp"
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -930,6 +931,8 @@ int main() {
 
         if (state.activeWorkspaceView == AppState::WorkspaceView::Editor) {
             EditorPanel::render(state, editor, window, editorHeight - 38.0f, gEditorFont);
+        } else if (state.activeWorkspaceView == AppState::WorkspaceView::QuartzAI) {
+            QuartzAIPanel::render(state, editor.GetText(), editor.GetSelectedText());
         } else {
             const fs::path currentFile = getCurrentFilePath(state);
             const std::string ext = currentFile.extension().string();

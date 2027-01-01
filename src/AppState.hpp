@@ -107,7 +107,7 @@ struct AppState {
     // IDE LAYOUT
     // ========================================================
 
-    enum class WorkspaceView { Editor, AIFSVisualizer };
+    enum class WorkspaceView { Editor, AIFSVisualizer, QuartzAI };
 
     WorkspaceView activeWorkspaceView = WorkspaceView::Editor;
 

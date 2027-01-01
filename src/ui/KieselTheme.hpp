@@ -204,8 +204,12 @@ namespace kiesel::ui {
 
     inline void workspaceTabs(AppState &state) {
         using View = AppState::WorkspaceView;
-        static constexpr std::array<View, 2> kViews = {View::Editor, View::AIFSVisualizer};
-        static constexpr std::array<const char *, 2> kLabels = {"Quartz Editor", "AIFS Visualizer"};
+        static constexpr std::array<View, 3> kViews = {
+            View::Editor, View::AIFSVisualizer, View::QuartzAI
+        };
+        static constexpr std::array<const char *, 3> kLabels = {
+            "Quartz Editor", "AIFS Visualizer", "Quartz AI"
+        };
 
         static float tabX = -1.0f;
         static float tabW = 0.0f;
@@ -224,7 +228,7 @@ namespace kiesel::ui {
                     rgba(120, 165, 235, 0.14f), 1.0f);
 
         float left = 6.0f;
-        for (int i = 0; i < 2; ++i) {
+        for (std::size_t i = 0; i < kViews.size(); ++i) {
             const float width = ImGui::CalcTextSize(kLabels[i]).x + 36.0f;
             const bool active = state.activeWorkspaceView == kViews[i];
 

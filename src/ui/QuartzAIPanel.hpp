@@ -15,12 +15,16 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
-// Layout: toolbar, then conversation (scrolls), then composer pinned at the bottom.
-// Colours and rounding are inherited from ConsolePanel's theme.
+// Royal blue and dark theme: deep navy surfaces, crisp ice-white type, and a royal blue accent.
+// The panel styles itself and leaves the host theme alone.
 class QuartzAIPanel {
 public:
+    // Optional: a serif (e.g. Source Serif 4) for the title and headings
+    static void setDisplayFont(ImFont *font) { displayFont_ = font; }
+
     static void render(const AppState &state, const std::string &editorText,
                        const std::string &selectedText) {
         static bool discovered = false;
@@ -28,17 +32,24 @@ public:
             discovered = true;
             refreshModels();
         }
-
         const auto snapshot = kiesel::ai::QuartzAIAssistant::snapshot();
 
-        renderToolbar(state, selectedText);
+        pushTheme();
+        ImGui::BeginChild("##quartz", ImVec2(0.0f, 0.0f), false,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        const ImVec2 p = ImGui::GetWindowPos(), sz = ImGui::GetWindowSize();
+        ImGui::GetWindowDrawList()->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), col(bg()), 10.0f);
 
-        const float composerH = ImGui::GetTextLineHeight() * 3.0f + 16.0f
-                                + ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.y * 3.0f;
-        const float chatH = std::max(60.0f, ImGui::GetContentRegionAvail().y - composerH);
-
+        renderToolbar(state, snapshot.running);
+        const float chatH = std::max(60.0f, ImGui::GetContentRegionAvail().y - composerHeight()
+                                            - ImGui::GetStyle().ItemSpacing.y * 2.0f - kPad);
+        inset();
         renderConversation(state, editorText, selectedText, snapshot, chatH);
+        inset();
         renderComposer(state, editorText, selectedText, snapshot.running, snapshot.status);
+
+        ImGui::EndChild();
+        popTheme();
     }
 
     static void shutdown() {
@@ -69,9 +80,75 @@ private:
     static inline bool typing_ = false;
     static inline ImVec2 caret_{0.0f, 0.0f};
 
-    static ImVec4 accent() { return {0.26f, 0.59f, 0.98f, 1.0f}; }
-    static ImVec4 caution() { return {0.93f, 0.68f, 0.30f, 1.0f}; }
-    static ImVec4 danger() { return {0.93f, 0.38f, 0.40f, 1.0f}; }
+    static constexpr float kPad = 16.0f;
+    static inline ImFont *displayFont_ = nullptr;
+    static inline bool composerActive_ = false;
+    static inline int copiedId_ = -1;
+    static inline double copiedAt_ = -10.0;
+
+    // ---------------- Theme ----------------
+    static ImVec4 hex(unsigned v, float a = 1.0f) {
+        return {((v >> 16) & 255) / 255.0f, ((v >> 8) & 255) / 255.0f, (v & 255) / 255.0f, a};
+    }
+
+    static ImVec4 bg() { return hex(0x0B101B); }
+    static ImVec4 surface() { return hex(0x11192B); }
+    static ImVec4 raised() { return hex(0x18243D); }
+    static ImVec4 edge() { return hex(0x26385C); }
+    static ImVec4 ink() { return hex(0xE8EEF8); }
+    static ImVec4 muted() { return hex(0x8899B8); }
+    static ImVec4 accent() { return hex(0x3B82F6); }
+    static ImVec4 caution() { return hex(0xE8995A); }
+    static ImVec4 danger() { return hex(0xE57F76); }
+
+    static ImU32 col(ImVec4 c, float a = 1.0f) {
+        c.w *= a;
+        return ImGui::GetColorU32(c);
+    }
+
+    static void pushTheme() {
+        const std::pair<ImGuiCol, ImVec4> colors[] = {
+            {ImGuiCol_Text, ink()}, {ImGuiCol_TextDisabled, muted()},
+            {ImGuiCol_ChildBg, hex(0, 0.0f)}, {ImGuiCol_PopupBg, surface()},
+            {ImGuiCol_Border, edge()}, {ImGuiCol_Separator, edge()},
+            {ImGuiCol_FrameBg, surface()}, {ImGuiCol_FrameBgHovered, raised()},
+            {ImGuiCol_FrameBgActive, raised()}, {ImGuiCol_Button, surface()},
+            {ImGuiCol_ButtonHovered, raised()}, {ImGuiCol_ButtonActive, edge()},
+            {ImGuiCol_Header, surface()}, {ImGuiCol_HeaderHovered, raised()},
+            {ImGuiCol_HeaderActive, edge()}, {ImGuiCol_ScrollbarBg, hex(0, 0.0f)},
+            {ImGuiCol_ScrollbarGrab, edge()}, {ImGuiCol_ScrollbarGrabHovered, muted()},
+            {ImGuiCol_TableHeaderBg, raised()}, {ImGuiCol_TableBorderStrong, edge()},
+            {ImGuiCol_TableBorderLight, edge()}, {ImGuiCol_TextSelectedBg, hex(0x3B82F6, 0.30f)}
+        };
+        for (const auto &c: colors) ImGui::PushStyleColor(c.first, c.second);
+        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 7.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_PopupRounding, 8.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, 9.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(10.0f, 6.0f));
+    }
+
+    static void popTheme() {
+        ImGui::PopStyleVar(5);
+        ImGui::PopStyleColor(22);
+    }
+
+    static void inset() { ImGui::SetCursorPosX(kPad); }
+    static float innerWidth() { return ImGui::GetWindowWidth() - kPad * 2.0f; }
+
+    // Small outlined button that confirms with "Copied"
+    static void copyButton(const char *label, const std::string &value, int id) {
+        const bool done = copiedId_ == id && ImGui::GetTime() - copiedAt_ < 1.4;
+        ImGui::PushStyleColor(ImGuiCol_Text, done ? accent() : muted());
+        ImGui::PushID(id);
+        if (ImGui::SmallButton(done ? "Copied###copy" : (std::string(label) + "###copy").c_str())) {
+            ImGui::SetClipboardText(value.c_str());
+            copiedId_ = id;
+            copiedAt_ = ImGui::GetTime();
+        }
+        ImGui::PopID();
+        ImGui::PopStyleColor();
+    }
 
     // ---------------- Models ----------------
     static void refreshModels() {
@@ -144,33 +221,37 @@ private:
             ImGui::SetTooltip("%s", error.c_str());
     }
 
-    // ---------------- Toolbar ----------------
-    static void renderToolbar(const AppState &state, const std::string &selectedText) {
-        ImGui::AlignTextToFramePadding();
-        if (state.hasActiveQrz()) {
-            ImGui::TextUnformatted(state.currentFile.filename().string().c_str());
-            ImGui::SameLine();
-            if (selectedText.empty()) {
-                ImGui::TextDisabled("whole file");
-            } else {
-                const auto lines = std::count(selectedText.begin(), selectedText.end(), '\n')
-                                   + (selectedText.back() == '\n' ? 0 : 1);
-                ImGui::TextColored(accent(), "selection, %d line%s", static_cast<int>(lines),
-                                   lines == 1 ? "" : "s");
-            }
-        } else {
-            ImGui::TextColored(caution(), "Open a .qrz file to ask about it");
-        }
+    // ---------------- Header ----------------
+    static void renderToolbar(const AppState &state, bool /*running*/) {
+        ImGui::Dummy(ImVec2(0.0f, kPad * 0.5f));
+        inset();
+        ImGui::BeginGroup();
+        pushHeading(1.25f);
+        ImGui::TextUnformatted("Quartz AI");
+        popHeading();
+        if (state.hasActiveQrz())
+            ImGui::TextDisabled("%s", state.currentFile.filename().string().c_str());
+        else
+            ImGui::TextColored(caution(), "Open a .qrz file to ask");
+        ImGui::EndGroup();
 
-        // Right-align the picker, or wrap it when the panel is narrow
+        // Picker sits right of the title, or drops below when narrow
         const float pickerW = 200.0f + ImGui::CalcTextSize("Loading...").x + 32.0f;
         ImGui::SameLine();
-        if (ImGui::GetContentRegionAvail().x >= pickerW)
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - pickerW);
-        else
+        if (ImGui::GetWindowWidth() - ImGui::GetCursorPosX() - kPad >= pickerW)
+            ImGui::SetCursorPosX(ImGui::GetWindowWidth() - kPad - pickerW + 8.0f);
+        else {
             ImGui::NewLine();
+            inset();
+        }
         renderModelPicker();
-        ImGui::Separator();
+
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
+        const ImVec2 l = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(ImGui::GetWindowPos().x, l.y),
+                                            ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), l.y),
+                                            col(edge()));
+        ImGui::Dummy(ImVec2(0.0f, 4.0f));
     }
 
     // ---------------- Asking ----------------
@@ -201,15 +282,25 @@ private:
 
     static void codeBlock(const std::string &code, int id) {
         ImGui::PushID(id);
-        if (ImGui::SmallButton("Copy code")) ImGui::SetClipboardText(code.c_str());
+        const int lines = std::max(1, static_cast<int>(std::count(code.begin(), code.end(), '\n')));
+        const float h = lines * ImGui::GetTextLineHeight() + 24.0f + ImGui::GetStyle().ScrollbarSize;
 
-        const auto lines = std::count(code.begin(), code.end(), '\n');
-        const float h = std::max<float>(1.0f, static_cast<float>(lines)) * ImGui::GetTextLineHeight()
-                        + ImGui::GetStyle().WindowPadding.y * 2.0f + ImGui::GetStyle().ScrollbarSize;
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.22f));
+        ImGui::TextDisabled("Quartz");
+        ImGui::SameLine(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 76.0f);
+        copyButton("Copy code", code, 100 + id);
+
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, hex(0x070B13));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 12.0f));
         ImGui::BeginChild("##code", ImVec2(0.0f, h), true, ImGuiWindowFlags_HorizontalScrollbar);
+        std::string numbers;
+        for (int n = 1; n <= lines; ++n) numbers += std::to_string(n) + "\n";
+        ImGui::PushStyleColor(ImGuiCol_Text, hex(0x8899B8, 0.55f));
+        ImGui::TextUnformatted(numbers.c_str());
+        ImGui::PopStyleColor();
+        ImGui::SameLine(0.0f, 16.0f);
         ImGui::TextUnformatted(code.c_str());
         ImGui::EndChild();
+        ImGui::PopStyleVar();
         ImGui::PopStyleColor();
         ImGui::PopID();
     }
@@ -217,18 +308,18 @@ private:
     // ---------------- Markdown ----------------
     static void pushHeading(float scale) {
 #if IMGUI_VERSION_NUM >= 19200
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * scale);
+        ImGui::PushFont(displayFont_, ImGui::GetStyle().FontSizeBase * scale);
 #else
+        ImGui::PushFont(displayFont_ ? displayFont_ : ImGui::GetFont());
         ImGui::SetWindowFontScale(scale);
 #endif
     }
 
     static void popHeading() {
-#if IMGUI_VERSION_NUM >= 19200
-        ImGui::PopFont();
-#else
+#if IMGUI_VERSION_NUM < 19200
         ImGui::SetWindowFontScale(1.0f);
 #endif
+        ImGui::PopFont();
     }
 
     // Word-wrapped text with **bold** and `code` drawn inline
@@ -238,8 +329,8 @@ private:
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         ImDrawList *dl = ImGui::GetWindowDrawList();
         const ImU32 normal = ImGui::GetColorU32(ImGuiCol_Text);
-        const ImU32 codeText = ImGui::GetColorU32(ImVec4(0.62f, 0.80f, 1.0f, 1.0f));
-        const ImU32 codeBg = ImGui::GetColorU32(ImVec4(0.26f, 0.59f, 0.98f, 0.16f));
+        const ImU32 codeText = col(hex(0x93C5FD));
+        const ImU32 codeBg = col(accent(), 0.16f);
 
         float x = 0.0f, y = 0.0f;
         bool bold = false, code = false;
@@ -398,9 +489,7 @@ private:
                 if (hashes == std::string_view::npos) continue;
                 ImGui::Spacing();
                 pushHeading(hashes == 1 ? 1.4f : hashes == 2 ? 1.25f : 1.1f);
-                ImGui::PushStyleColor(ImGuiCol_Text, accent());
                 rich(trim(body.substr(hashes)), true);
-                ImGui::PopStyleColor();
                 popHeading();
                 if (hashes <= 2) ImGui::Separator();
                 continue;
@@ -476,54 +565,105 @@ private:
         }
     }
 
+    // Full-width suggestion row with an eased hover
+    static bool starterRow(const char *title, const char *detail) {
+        const float lineH = ImGui::GetTextLineHeight();
+        const ImVec2 size(ImGui::GetContentRegionAvail().x, lineH * 2.0f + 20.0f);
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton(title, size);
+        float *h = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetItemID());
+        *h += ((ImGui::IsItemHovered() ? 1.0f : 0.0f) - *h) * std::min(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
+
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        const ImVec2 q(p.x + size.x, p.y + size.y);
+        dl->AddRectFilled(p, q, col(surface(), 0.35f + 0.65f * *h), 8.0f);
+        dl->AddRect(p, q, col(edge()), 8.0f);
+        if (*h > 0.01f)
+            dl->AddRectFilled(ImVec2(p.x, p.y + 10.0f), ImVec2(p.x + 3.0f, q.y - 10.0f), col(accent(), *h), 2.0f);
+        dl->PushClipRect(p, ImVec2(q.x - 8.0f, q.y), true);
+        dl->AddText(ImVec2(p.x + 14.0f + *h * 3.0f, p.y + 8.0f), col(ink()), title);
+        dl->AddText(ImVec2(p.x + 14.0f + *h * 3.0f, p.y + 11.0f + lineH), col(muted()), detail);
+        dl->PopClipRect();
+        return clicked;
+    }
+
+    // The question, as a right-aligned bubble
+    static void bubble(const std::string &text) {
+        const float avail = ImGui::GetContentRegionAvail().x;
+        const float maxW = avail * 0.82f - 28.0f;
+        const ImVec2 t = ImGui::CalcTextSize(text.c_str(), nullptr, false, maxW);
+        const ImVec2 o = ImGui::GetCursorScreenPos();
+        const ImVec2 p(o.x + avail - t.x - 28.0f, o.y);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p, ImVec2(o.x + avail, o.y + t.y + 20.0f), col(raised()), 12.0f);
+        dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(p.x + 14.0f, p.y + 10.0f),
+                    col(ink()), text.c_str(), nullptr, maxW + 1.0f);
+        ImGui::Dummy(ImVec2(avail, t.y + 20.0f));
+    }
+
     template<class Snapshot>
     static void renderConversation(const AppState &state, const std::string &editorText,
                                    const std::string &selectedText, const Snapshot &snapshot,
                                    float height) {
-        ImGui::BeginChild("##Chat", ImVec2(0.0f, height), false);
+        ImGui::BeginChild("##Chat", ImVec2(innerWidth(), height), false);
         const bool atBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4.0f;
 
         if (asked_.empty() && snapshot.answer.empty() && snapshot.error.empty() && !snapshot.running) {
-            ImGui::Spacing();
-            wrapped("Ask about your code or the Quartz lectures. The assistant only reads; "
-                "it never edits your file.");
-            ImGui::Spacing();
+            ImGui::Dummy(ImVec2(0.0f, 96.0f));
+            pushHeading(1.7f);
+            wrapped("What are you working on?");
+            popHeading();
+            ImGui::PushStyleColor(ImGuiCol_Text, muted());
+            wrapped("Ask about your code or the Quartz lectures. "
+                "The assistant only reads; it never edits your file.");
+            ImGui::PopStyleColor();
+            ImGui::Dummy(ImVec2(0.0f, 10.0f));
 
-            static const char *const starters[] = {
-                "Explain what this code does",
-                "Find mistakes in this code",
-                "Which Quartz rules apply here?"
+            static const char *const starters[][2] = {
+                {"Explain what this code does", "A walkthrough in plain language"},
+                {"Find mistakes in this code", "Errors, and why they happen"},
+                {"Which Quartz rules apply here?", "Grounded in your lecture notes"}
             };
             ImGui::BeginDisabled(!canAsk(state, editorText, false));
-            for (const char *starter: starters)
-                if (ImGui::Button(starter)) ask(starter, editorText, selectedText);
+            for (const auto &s: starters)
+                if (starterRow(s[0], s[1])) ask(s[0], editorText, selectedText);
             ImGui::EndDisabled();
         } else {
-            if (!asked_.empty()) {
-                ImGui::TextColored(accent(), "You");
-                wrapped(asked_);
-                ImGui::Spacing();
-                ImGui::Spacing();
-            }
+            if (!asked_.empty()) bubble(asked_);
+            ImGui::Dummy(ImVec2(0.0f, 8.0f));
 
-            ImGui::TextColored(accent(), "Quartz AI");
+            const ImVec2 mark = ImGui::GetCursorScreenPos();
+            ImGui::Indent(22.0f);
+            ImGui::TextUnformatted("Quartz AI");
             if (!snapshot.answer.empty()) {
                 ImGui::SameLine();
-                if (ImGui::SmallButton("Copy answer")) ImGui::SetClipboardText(snapshot.answer.c_str());
+                copyButton("Copy answer", snapshot.answer, 1);
+                ImGui::Spacing();
+                const float top = ImGui::GetCursorScreenPos().y;
                 const std::string_view visible = reveal(snapshot.answer);
                 markdown(visible);
+                // Thread line anchors the answer column
+                ImGui::GetWindowDrawList()->AddLine(ImVec2(mark.x + 7.0f, top),
+                                                    ImVec2(mark.x + 7.0f, ImGui::GetCursorScreenPos().y - 6.0f),
+                                                    col(snapshot.running ? accent() : edge()), 1.5f);
                 if ((typing_ || snapshot.running) && std::fmod(ImGui::GetTime(), 0.9) < 0.55)
                     ImGui::GetWindowDrawList()->AddRectFilled(
                         caret_, ImVec2(caret_.x + 7.0f, caret_.y + ImGui::GetTextLineHeight()),
-                        ImGui::GetColorU32(accent()), 1.0f);
+                        col(accent()), 1.0f);
             } else {
                 typing_ = false;
             }
             if (snapshot.running && snapshot.answer.empty()) {
-                static const char *const dots[] = {".", "..", "..."};
-                ImGui::TextDisabled("%s%s",
-                                    snapshot.status.empty() ? "Thinking" : snapshot.status.c_str(),
-                                    dots[static_cast<int>(ImGui::GetTime() * 3.0) % 3]);
+                ImGui::TextDisabled("%s", snapshot.status.empty() ? "Thinking" : snapshot.status.c_str());
+                // Shimmering placeholder lines
+                const float w = ImGui::GetContentRegionAvail().x;
+                for (int i = 0; i < 3; ++i) {
+                    const ImVec2 p = ImGui::GetCursorScreenPos();
+                    const float a = 0.55f + 0.45f * std::sin(static_cast<float>(ImGui::GetTime()) * 4.0f - i * 0.8f);
+                    ImGui::GetWindowDrawList()->AddRectFilled(
+                        p, ImVec2(p.x + w * (0.9f - i * 0.18f), p.y + 8.0f), col(raised(), a), 4.0f);
+                    ImGui::Dummy(ImVec2(w, 12.0f));
+                }
             }
             if (!snapshot.error.empty()) {
                 ImGui::PushStyleColor(ImGuiCol_Text, danger());
@@ -534,6 +674,7 @@ private:
                     ask(std::string(asked_), editorText, selectedText);
             }
             if (!typing_) sources(snapshot.passages);
+            ImGui::Unindent(22.0f);
         }
 
         // Follow the answer unless the reader has scrolled up
@@ -543,38 +684,86 @@ private:
     }
 
     // ---------------- Composer ----------------
+    static float inputHeight() { return ImGui::GetTextLineHeight() * 3.0f + 14.0f; }
+    static float composerHeight() { return inputHeight() + ImGui::GetTextLineHeight() + 44.0f; }
+
     static void renderComposer(const AppState &state, const std::string &editorText,
                                const std::string &selectedText, bool running,
                                const std::string &status) {
-        ImGui::Separator();
+        const ImVec2 start = ImGui::GetCursorPos();
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float w = innerWidth(), h = composerHeight();
+        const ImVec2 q(p.x + w, p.y + h);
+        ImDrawList *dl = ImGui::GetWindowDrawList();
+        dl->AddRectFilled(p, q, col(surface()), 12.0f);
+        if (composerActive_) // soft focus halo
+            dl->AddRect(ImVec2(p.x - 2, p.y - 2), ImVec2(q.x + 2, q.y + 2), col(accent(), 0.18f), 14.0f, 0, 3.0f);
+        dl->AddRect(p, q, col(composerActive_ ? accent() : edge()), 12.0f);
+
+        ImGui::SetCursorPos(ImVec2(start.x + 4.0f, start.y + 6.0f));
         if (focusInput_) {
             ImGui::SetKeyboardFocusHere();
             focusInput_ = false;
         }
+        if (question_[0] == '\0')
+            dl->AddText(ImVec2(p.x + 14.0f, p.y + 12.0f), col(muted()), "Ask about your code");
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, hex(0, 0.0f));
         const bool entered = ImGui::InputTextMultiline(
-            "##Question", question_, sizeof(question_),
-            ImVec2(-1.0f, ImGui::GetTextLineHeight() * 3.0f + 16.0f),
+            "##Question", question_, sizeof(question_), ImVec2(w - 8.0f, inputHeight()),
             ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine);
+        composerActive_ = ImGui::IsItemActive();
+        ImGui::PopStyleColor();
 
         const bool hasText = std::strspn(question_, " \t\r\n") != std::strlen(question_);
         const bool ready = hasText && canAsk(state, editorText, running);
 
-        bool send = false;
-        if (running) {
-            if (ImGui::Button("Stop", ImVec2(90.0f, 0.0f))) kiesel::ai::QuartzAIAssistant::cancel();
-        } else {
-            ImGui::BeginDisabled(!ready);
-            send = ImGui::Button("Send", ImVec2(90.0f, 0.0f));
-            ImGui::EndDisabled();
+        // Footer: what will be sent, then the key hint or status
+        const float footY = q.y - 24.0f;
+        std::string context = "No file open";
+        if (state.hasActiveQrz()) {
+            context = "Whole file";
+            if (!selectedText.empty()) {
+                const auto n = std::count(selectedText.begin(), selectedText.end(), '\n')
+                               + (selectedText.back() == '\n' ? 0 : 1);
+                context = "Selection, " + std::to_string(n) + (n == 1 ? " line" : " lines");
+            }
         }
+        const ImVec2 cs = ImGui::CalcTextSize(context.c_str());
+        const float ty = footY - cs.y * 0.5f;
+        dl->AddRectFilled(ImVec2(p.x + 10.0f, ty - 3.0f), ImVec2(p.x + 26.0f + cs.x, ty + cs.y + 3.0f),
+                          col(selectedText.empty() ? raised() : accent(), selectedText.empty() ? 1.0f : 0.18f), 20.0f);
+        dl->AddText(ImVec2(p.x + 18.0f, ty), col(selectedText.empty() ? muted() : accent()), context.c_str());
 
-        ImGui::SameLine();
-        if (!running && !status.empty())
-            ImGui::TextDisabled("%s", status.c_str());
-        else
-            ImGui::TextDisabled("Enter to send, Ctrl+Enter for a new line");
+        const char *hint = !running && !status.empty() ? status.c_str() : "Enter to send, Ctrl+Enter for a new line";
+        dl->PushClipRect(ImVec2(p.x + cs.x + 36.0f, p.y), ImVec2(q.x - 46.0f, q.y), true);
+        dl->AddText(ImVec2(std::max(p.x + cs.x + 36.0f, q.x - 50.0f - ImGui::CalcTextSize(hint).x), ty),
+                    col(muted(), 0.8f), hint);
+        dl->PopClipRect();
 
-        if ((send || entered) && ready) {
+        // Round send button; turns into stop while running
+        const ImVec2 c(q.x - 24.0f, footY);
+        ImGui::SetCursorScreenPos(ImVec2(c.x - 15.0f, c.y - 15.0f));
+        ImGui::BeginDisabled(!running && !ready);
+        const bool pressed = ImGui::InvisibleButton(running ? "Stop##go" : "Send##go", ImVec2(30.0f, 30.0f));
+        const bool hover = ImGui::IsItemHovered();
+        ImGui::EndDisabled();
+        const bool lit = running || ready;
+        dl->AddCircleFilled(c, hover ? 15.0f : 14.0f, col(lit ? accent() : raised()), 32);
+        const ImU32 glyph = col(lit ? bg() : muted());
+        if (running) {
+            dl->AddRectFilled(ImVec2(c.x - 4.5f, c.y - 4.5f), ImVec2(c.x + 4.5f, c.y + 4.5f), glyph, 2.0f);
+        } else {
+            dl->AddLine(ImVec2(c.x, c.y + 6.0f), ImVec2(c.x, c.y - 5.0f), glyph, 2.0f);
+            dl->AddLine(ImVec2(c.x - 5.0f, c.y - 1.0f), ImVec2(c.x, c.y - 6.0f), glyph, 2.0f);
+            dl->AddLine(ImVec2(c.x + 5.0f, c.y - 1.0f), ImVec2(c.x, c.y - 6.0f), glyph, 2.0f);
+        }
+        if (hover) ImGui::SetTooltip(running ? "Stop" : "Send");
+
+        ImGui::SetCursorPos(start);
+        ImGui::Dummy(ImVec2(w, h));
+
+        if (running && pressed) kiesel::ai::QuartzAIAssistant::cancel();
+        if (((!running && pressed) || entered) && ready) {
             ask(question_, editorText, selectedText);
             question_[0] = '\0';
             focusInput_ = true;

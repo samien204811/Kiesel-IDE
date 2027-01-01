@@ -68,7 +68,7 @@ public:
     }
 
     static void shutdown() {
-        kiesel::ai::QuartzAIAssistant::shutdown();
+        QuartzAIPanel::shutdown();
 
         auto &discovery = modelDiscoveryState();
         if (discovery.worker.joinable()) {
