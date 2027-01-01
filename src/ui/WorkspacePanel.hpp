@@ -195,7 +195,7 @@ private:
         if (!state.currentFile.empty() && std::filesystem::exists(state.currentFile, ec)) {
             FileManager::writeFile(state.currentFile, editor.GetText());
         }
-        state.currentFile = path;
+        state.setCurrentFile(path);
         editor.SetText(FileManager::readFile(path));
     }
 
@@ -225,7 +225,7 @@ private:
             return false;
         }
 
-        if (isSelected(state, oldPath)) state.currentFile = newPath;
+        if (isSelected(state, oldPath)) state.setCurrentFile(newPath);
         refreshWorkspace(state);
         state.appendLog("[Renamed] " + oldPath.filename().string() + " -> " + newName + "\n");
         return true;
@@ -656,7 +656,7 @@ private:
                 if (made.empty()) {
                     state.appendLog("[Error] File already exists or could not be created.\n");
                 } else {
-                    state.currentFile = made;
+                    state.setCurrentFile(made);
                     editor.SetText(FileManager::readFile(made));
 
                     refreshWorkspace(state);

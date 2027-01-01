@@ -31,6 +31,8 @@ set(IMGUI_SOURCES
 
 add_executable(KieselIDE
         src/main.cpp
+        src/ai/OllamaClient.cpp
+        src/ai/QuartzKnowledgeClient.cpp
         src/AppIcon.hpp
         src/AppState.hpp
         src/FileManager.hpp
@@ -329,6 +331,30 @@ target_link_libraries(OllamaClientTest PRIVATE
 add_test(
         NAME OllamaClientTest
         COMMAND OllamaClientTest
+)
+
+# ----------------------------------------------------
+# Quartz Knowledge Retrieval Client Tests
+# ----------------------------------------------------
+
+add_executable(QuartzKnowledgeClientTest
+        tests/ai/QuartzKnowledgeClientTest.cpp
+        src/ai/QuartzKnowledgeClient.cpp
+)
+
+target_include_directories(QuartzKnowledgeClientTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(QuartzKnowledgeClientTest PRIVATE cxx_std_17)
+
+target_link_libraries(QuartzKnowledgeClientTest PRIVATE
+        PkgConfig::JSONC
+)
+
+add_test(
+        NAME QuartzKnowledgeClientTest
+        COMMAND QuartzKnowledgeClientTest
 )
 
 # ----------------------------------------------------

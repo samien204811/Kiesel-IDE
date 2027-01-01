@@ -966,7 +966,7 @@ int main() {
                                                             ImVec2(-1.0f, splitterHeight), false);
 
             // Console
-            ConsolePanel::render(state, window);
+            ConsolePanel::render(state, window, editor.GetText(), editor.GetSelectedText());
         }
 
         ImGui::EndChild();
@@ -997,6 +997,8 @@ int main() {
     // --------------------------------------------------------
     // CLEANUP
     // --------------------------------------------------------
+
+    ConsolePanel::shutdown();
 
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();

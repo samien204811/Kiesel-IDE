@@ -1,6 +1,8 @@
 #pragma once
 
 #include "AppState.hpp"
+#include "ai/QuartzAIAssistant.hpp"
+#include "ai/OllamaClient.hpp"
 #include "ProblemsPanel.hpp"
 #include "TerminalPanel.hpp"
 #include "imgui.h"
@@ -8,6 +10,8 @@
 #include <GLFW/glfw3.h>
 #include <algorithm>
 #include <cmath>
+#include <mutex>
+#include <thread>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,7 +19,8 @@
 
 class ConsolePanel {
 public:
-    static void render(AppState &state, GLFWwindow *window) {
+    static void render(AppState &state, GLFWwindow *window, const std::string &editorText,
+                       const std::string &selectedText) {
         pushTheme();
         MqrzDevicePanel::tick();
         ImGui::BeginChild("ConsolePane", ImVec2(0, 0), false,
@@ -50,12 +55,25 @@ public:
             case Tab::Microcontroller:
                 MqrzDevicePanel::render();
                 break;
+            case Tab::QuartzAI:
+                renderQuartzAI(state, editorText, selectedText);
+                break;
         }
         ImGui::EndChild();
         ImGui::PopStyleVar();
 
         ImGui::EndChild();
         popTheme();
+    }
+
+public:
+    static void shutdown() {
+        kiesel::ai::QuartzAIAssistant::shutdown();
+
+        auto &discovery = modelDiscoveryState();
+        if (discovery.worker.joinable()) {
+            discovery.worker.join();
+        }
     }
 
 private:
@@ -155,11 +173,12 @@ private:
     }
 
     // ---------------- Top tab bar ----------------
-    static constexpr int kTabs = 6;
+    static constexpr int kTabs = 7;
 
     static int tabIndex(Tab tab) {
         constexpr Tab order[kTabs] = {
-            Tab::Problems, Tab::Output, Tab::DebugConsole, Tab::Terminal, Tab::Simulation, Tab::Microcontroller
+            Tab::Problems, Tab::Output, Tab::DebugConsole, Tab::Terminal,
+            Tab::Simulation, Tab::Microcontroller, Tab::QuartzAI
         };
         for (int i = 0; i < kTabs; ++i)
             if (order[i] == tab) return i;
@@ -173,7 +192,8 @@ private:
         } items[kTabs] = {
             {"Problems", Tab::Problems}, {"Output", Tab::Output},
             {"Quartz Validation", Tab::DebugConsole}, {"Terminal", Tab::Terminal},
-            {"Simulation", Tab::Simulation}, {"Mqrz Devices", Tab::Microcontroller}
+            {"Simulation", Tab::Simulation}, {"Mqrz Devices", Tab::Microcontroller},
+            {"Quartz AI", Tab::QuartzAI}
         };
         static float pillX = -1.0f, pillW = 0.0f, hover[kTabs] = {};
 
@@ -244,6 +264,221 @@ private:
 
         ImGui::SetCursorScreenPos(ImVec2(origin.x, y + 2.0f));
         ImGui::Dummy(ImVec2(0.0f, 2.0f));
+    }
+
+    struct ModelDiscoveryState {
+        std::mutex mutex;
+        std::thread worker;
+        bool loading = false;
+        bool success = false;
+        std::vector<kiesel::ai::ModelInfo> models;
+        std::string error;
+    };
+
+    static ModelDiscoveryState &modelDiscoveryState() {
+        static ModelDiscoveryState instance;
+        return instance;
+    }
+
+    static void refreshOllamaModels() {
+        auto &discovery = modelDiscoveryState();
+
+        {
+            std::lock_guard<std::mutex> lock(discovery.mutex);
+            if (discovery.loading) {
+                return;
+            }
+        }
+
+        if (discovery.worker.joinable()) {
+            discovery.worker.join();
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(discovery.mutex);
+            discovery.loading = true;
+            discovery.error.clear();
+        }
+
+        discovery.worker = std::thread([] {
+            kiesel::ai::ModelsResult result;
+
+            try {
+                result = kiesel::ai::OllamaClient().listModels();
+            } catch (const std::exception &e) {
+                result.error = e.what();
+            } catch (...) {
+                result.error = "Unknown error while contacting Ollama.";
+            }
+
+            auto &state = modelDiscoveryState();
+            std::lock_guard<std::mutex> lock(state.mutex);
+
+            state.success = result.success;
+            state.models = std::move(result.models);
+            state.error = std::move(result.error);
+            state.loading = false;
+        });
+    }
+
+    static void getModelDiscoverySnapshot(
+        bool &loading,
+        bool &success,
+        std::vector<kiesel::ai::ModelInfo> &models,
+        std::string &error
+    ) {
+        auto &discovery = modelDiscoveryState();
+        std::lock_guard<std::mutex> lock(discovery.mutex);
+
+        loading = discovery.loading;
+        success = discovery.success;
+        models = discovery.models;
+        error = discovery.error;
+    }
+
+    // ---------------- Quartz AI ----------------
+    static void renderQuartzAI(
+        const AppState &state,
+        const std::string &editorText,
+        const std::string &selectedText
+    ) {
+        using kiesel::ai::QuartzAIAssistant;
+        using kiesel::ai::QuartzAISnapshot;
+
+        static char question[4096] = {};
+        static char model[128] = "qwen3.5:4b";
+
+        const QuartzAISnapshot snapshot = QuartzAIAssistant::snapshot();
+
+        title("Quartz AI");
+        ImGui::TextDisabled(
+            "Read-only assistant grounded in your local Quartz lecture material."
+        );
+        endHeader();
+
+        ImGui::Text("Active file");
+        ImGui::SameLine(110.0f);
+
+        if (state.hasActiveQrz()) {
+            ImGui::TextColored(
+                positive(), "%s",
+                state.currentFile.filename().string().c_str()
+            );
+        } else {
+            ImGui::TextColored(caution(), "No active .qrz file");
+        }
+
+        const bool canAsk = state.hasActiveQrz() &&
+                            editorText.size() > 0 &&
+                            question[0] != '\0' &&
+                            !snapshot.running;
+
+        ImGui::Spacing();
+        ImGui::SetNextItemWidth(220.0f);
+        ImGui::InputText("Model", model, sizeof(model));
+
+        ImGui::Spacing();
+        ImGui::Text("Question");
+        ImGui::InputTextMultiline(
+            "##QuartzAIQuestion",
+            question,
+            sizeof(question),
+            ImVec2(-1.0f, 76.0f)
+        );
+
+        if (action("Ask Quartz AI", canAsk)) {
+            const std::string source = selectedText.empty()
+                                           ? editorText
+                                           : selectedText;
+
+#ifdef KIESEL_PROJECT_ROOT
+            const std::filesystem::path projectRoot = KIESEL_PROJECT_ROOT;
+#else
+            const std::filesystem::path projectRoot =
+                    std::filesystem::current_path();
+#endif
+
+            QuartzAIAssistant::start(
+                projectRoot,
+                model,
+                question,
+                source
+            );
+        }
+
+        if (snapshot.running) {
+            if (action("Cancel request")) {
+                QuartzAIAssistant::cancel();
+            }
+            ImGui::SameLine();
+            ImGui::TextColored(caution(), "%s", snapshot.status.c_str());
+        } else if (!snapshot.status.empty()) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", snapshot.status.c_str());
+        }
+
+        ImGui::Spacing();
+        ImGui::Separator();
+        ImGui::Spacing();
+
+        ImGui::TextDisabled(
+            "%s",
+            selectedText.empty()
+                ? "Context: full editor buffer"
+                : "Context: selected Quartz code"
+        );
+
+        beginCard(
+            "##QuartzAIAnswer",
+            ImVec2(0, 0),
+            mix(windowBg(), accent(), 0.04f)
+        );
+
+        if (!snapshot.answer.empty()) {
+            ImGui::TextWrapped("%s", snapshot.answer.c_str());
+        } else if (snapshot.running) {
+            ImGui::TextDisabled("Waiting for the assistant response...");
+        } else {
+            ImGui::TextDisabled(
+                "Ask a question about Quartz syntax, semantics, "
+                "lecture material, or the active source code."
+            );
+        }
+
+        if (!snapshot.error.empty()) {
+            ImGui::Spacing();
+            ImGui::TextColored(danger(), "Error");
+            ImGui::TextWrapped("%s", snapshot.error.c_str());
+        }
+
+        if (!snapshot.passages.empty()) {
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Text("Retrieved lecture sources");
+
+            for (std::size_t i = 0; i < snapshot.passages.size(); ++i) {
+                const auto &passage = snapshot.passages[i];
+
+                ImGui::BulletText(
+                    "%s — page%s %d%s",
+                    passage.source.c_str(),
+                    passage.pageStart == passage.pageEnd ? "" : "s",
+                    passage.pageStart,
+                    passage.pageStart == passage.pageEnd
+                        ? ""
+                        : ("-" + std::to_string(passage.pageEnd)).c_str()
+                );
+
+                ImGui::PushID(static_cast<int>(i));
+                if (ImGui::TreeNode("Passage")) {
+                    ImGui::TextWrapped("%s", passage.content.c_str());
+                    ImGui::TreePop();
+                }
+                ImGui::PopID();
+            }
+        }
+
+        ImGui::EndChild();
     }
 
     // ---------------- Output ----------------
