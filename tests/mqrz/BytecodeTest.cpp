@@ -16,9 +16,8 @@ namespace {
     constexpr uint8_t kRegZero = 0;
     constexpr uint32_t kDefaultSourceLine = 1;
     constexpr uint32_t kDefaultTickMs = 300;
-    constexpr const char *kOutputPath = "/Users/samienshrestha/KieselIDE/tests/mqrz/test.mqb";
+    constexpr const char *kOutputPath = "tests/mqrz/test.mqb";
     constexpr const char *kRemotePath = "/mqrz/test.mqb";
-    constexpr const char *kDefaultSerialDevice = "/dev/cu.usbserial-0001";
 
     mqrz::Program buildBlinkProgram(bool loopForever = true) {
         using mqrz::Op;
@@ -53,7 +52,7 @@ namespace {
         if (envDev && envDev[0] != '\0') {
             return envDev;
         }
-        return kDefaultSerialDevice;
+        return {};
     }
 
     bool sendPing(mqrz::kdp::SerialPort &port, std::string &line) {
@@ -189,6 +188,12 @@ int main(int argc, char **argv) {
               << std::flush;
 
     const std::string serialDevice = resolveSerialDevice(argc, argv);
+    if (serialDevice.empty()) {
+        std::cerr << "No serial device configured. "
+                  << "Pass the device as an argument or set MQRZ_SERIAL_PORT.\\n";
+        return 2;
+    }
+
     mqrz::kdp::SerialPort port;
     if (!port.openPort(serialDevice)) {
         std::cerr << "Failed to open serial port: " << serialDevice << '\n';

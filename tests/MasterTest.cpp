@@ -10,7 +10,6 @@
 #include <vector>
 
 namespace {
-
     struct TestResult {
         std::string name;
         bool passed;
@@ -20,7 +19,7 @@ namespace {
     std::string quotePath(const std::filesystem::path &path) {
         std::string result = "\"";
 
-        for (char ch : path.string()) {
+        for (char ch: path.string()) {
             if (ch == '"') {
                 result += "\\\"";
             } else {
@@ -51,7 +50,6 @@ namespace {
             result
         };
     }
-
 } // namespace
 
 int main(int argc, char *argv[]) {
@@ -79,7 +77,7 @@ int main(int argc, char *argv[]) {
     std::cout << "       KIESELIDE MQrz MASTER TEST\n";
     std::cout << "========================================\n";
 
-    for (const auto &name : testNames) {
+    for (const auto &name: testNames) {
         std::cout << "\n[RUNNING] " << name << '\n';
         std::cout.flush();
 
@@ -88,7 +86,7 @@ int main(int argc, char *argv[]) {
         const auto &result = results.back();
 
         std::cout << (result.passed ? "[PASSED] " : "[FAILED] ")
-                  << result.name << '\n';
+                << result.name << '\n';
     }
 
     size_t passed = 0;
@@ -98,9 +96,10 @@ int main(int argc, char *argv[]) {
     std::cout << "             TEST SUMMARY\n";
     std::cout << "========================================\n";
 
-    for (const auto &result : results) {
+    for (const auto &result: results) {
         std::cout << (result.passed ? "[PASS] " : "[FAIL] ")
-                  << result.name << '\n';
+                << result.name << '\n';
+        std::cout.flush();
 
         if (result.passed) {
             ++passed;

@@ -105,6 +105,26 @@ if (APPLE)
 endif ()
 
 # ----------------------------------------------------
+# KieselIDE Project Integrity Utility
+# ----------------------------------------------------
+
+add_executable(KieselIntegrity
+        tools/ProjectIntegrity.cpp
+)
+
+target_compile_features(KieselIntegrity PRIVATE cxx_std_17)
+
+add_custom_target(KieselIntegrityEnrollment
+        COMMAND
+        "${CMAKE_CURRENT_SOURCE_DIR}/scripts/initialize-integrity.sh"
+        "$<TARGET_FILE:KieselIntegrity>"
+        DEPENDS KieselIntegrity
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        COMMENT "Checking or enrolling the KieselIDE integrity baseline"
+        VERBATIM
+)
+
+# ----------------------------------------------------
 # MQrz Compiler Tests
 # ----------------------------------------------------
 
@@ -302,4 +322,19 @@ add_dependencies(MasterTest
 add_test(
         NAME MqrzMasterTest
         COMMAND MasterTest
+)
+
+# ----------------------------------------------------
+# Run MQrz tests as part of IDE startup
+# ----------------------------------------------------
+
+add_dependencies(KieselIDE
+        MasterTest
+        KieselIntegrityEnrollment
+)
+
+target_compile_definitions(KieselIDE PRIVATE
+        KIESEL_MASTER_TEST_EXECUTABLE="$<TARGET_FILE:MasterTest>"
+        KIESEL_INTEGRITY_EXECUTABLE="$<TARGET_FILE:KieselIntegrity>"
+        KIESEL_PROJECT_ROOT="${CMAKE_CURRENT_SOURCE_DIR}"
 )

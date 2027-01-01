@@ -86,3 +86,14 @@ CMakeLists.txt.user*
 dist/
 .dist/
 internal/
+
+# KieselIDE local development environment
+.idea/
+.qtcreator/
+cmake-build-*/
+imgui.ini
+
+# Generated MQrz hardware-test artifacts
+tests/mqrz/BytecodeTest
+tests/mqrz/SessionSmokeTest
+tests/mqrz/test.mqb
