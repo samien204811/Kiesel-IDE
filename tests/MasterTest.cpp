@@ -67,7 +67,8 @@ int main(int argc, char *argv[]) {
         "MqrzKdpProtocolTest",
         "MqrzSerialPortTest",
         "MqrzKdpSessionTest",
-        "MqrzKdpUiControllerTest"
+        "MqrzKdpUiControllerTest",
+       "OllamaClientTest"
     };
 
     std::vector<TestResult> results;

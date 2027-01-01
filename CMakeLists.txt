@@ -7,6 +7,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(glfw3 REQUIRED)
 find_package(OpenGL REQUIRED)
+find_package(CURL REQUIRED)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(JSONC REQUIRED IMPORTED_TARGET json-c)
 
 set(IMGUI_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/imgui)
 set(TEXTEDIT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/third_party/ImGuiColorTextEdit)
@@ -96,7 +100,12 @@ target_include_directories(KieselIDE PRIVATE
         ${TEXTEDIT_DIR}
 )
 
-target_link_libraries(KieselIDE PRIVATE glfw OpenGL::GL)
+target_link_libraries(KieselIDE PRIVATE
+        glfw
+        OpenGL::GL
+        CURL::libcurl
+        PkgConfig::JSONC
+)
 
 if (APPLE)
     target_sources(KieselIDE PRIVATE src/MacIcon.mm)
@@ -298,6 +307,31 @@ add_test(
 )
 
 # ----------------------------------------------------
+# Ollama AI Client Tests
+# ----------------------------------------------------
+
+add_executable(OllamaClientTest
+        tests/ai/OllamaClientTest.cpp
+        src/ai/OllamaClient.cpp
+)
+
+target_include_directories(OllamaClientTest PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+target_compile_features(OllamaClientTest PRIVATE cxx_std_17)
+
+target_link_libraries(OllamaClientTest PRIVATE
+        CURL::libcurl
+        PkgConfig::JSONC
+)
+
+add_test(
+        NAME OllamaClientTest
+        COMMAND OllamaClientTest
+)
+
+# ----------------------------------------------------
 # MQrz Master Test Suite
 # ----------------------------------------------------
 
@@ -317,6 +351,7 @@ add_dependencies(MasterTest
         MqrzSerialPortTest
         MqrzKdpSessionTest
         MqrzKdpUiControllerTest
+        OllamaClientTest
 )
 
 add_test(

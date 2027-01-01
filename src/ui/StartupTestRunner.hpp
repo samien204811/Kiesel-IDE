@@ -84,7 +84,8 @@ namespace StartupTestRunner {
                 "MqrzKdpProtocolTest",
                 "MqrzSerialPortTest",
                 "MqrzKdpSessionTest",
-                "MqrzKdpUiControllerTest"
+                "MqrzKdpUiControllerTest",
+               "OllamaClientTest"
             };
 
             for (const char *name: names) {
