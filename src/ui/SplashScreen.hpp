@@ -443,13 +443,15 @@ namespace SplashScreen {
         }
 
         const bool animationFinished = t >= kDuration;
-        // const bool startupPassed =
-        //     integritySnapshot.finished &&
-        //     integritySnapshot.passed &&
-        //     testSnapshot.finished &&
-        //     testSnapshot.passed;
+        const bool startupPassed =
+            integritySnapshot.finished &&
+            integritySnapshot.passed &&
+            testSnapshot.finished &&
+            testSnapshot.passed;
 
-        const bool startupPassed = true;
+        // To disable IDE locking swap the above with the bottom
+
+        // const bool startupPassed = true;
 
         if (animationFinished && startupPassed) {
             return false;
